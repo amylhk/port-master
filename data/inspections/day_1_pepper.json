@@ -1,0 +1,30 @@
+{
+  "id": "day_1_pepper",
+  "title": "印度胡椒船船長",
+  "subtitle": "胡椒在啟航前裝袋，三袋依次編號，航程中不曾拆封。",
+  "art": {"desk": "res://assets/art/inspection/inspection_desk_bg.png"},
+  "minutes_per_package": 5,
+  "evidence": [
+    {"id": "ev_manifest", "title": "三袋印度胡椒", "text": "貨主申報：三袋乾黑胡椒，袋號一至三，供馬六甲市集。"},
+    {"id": "ev_exterior", "title": "袋口與重量", "text": "三袋的袋號與貨單相符，封繩均無斷裂，過磅所得的重量相近。"},
+    {"id": "ev_testimony", "title": "船員證詞", "text": "船員說三袋在啟航前一同裝船，航程中放在有遮蓋的艙內。"},
+    {"id": "ev_opened", "title": "袋內胡椒", "text": "一號袋：黑胡椒粒乾爽，袋底沒有積水。\n\n二號袋：黑胡椒粒大小不一，沒有混入其他貨物。\n\n三號袋：袋底也是乾黑胡椒，未見變質。"}
+  ],
+  "rulings": [
+    {"id": "clear", "label": "放行"},
+    {"id": "minor_fault", "label": "更正"},
+    {"id": "major_fraud", "label": "罰款"},
+    {"id": "hold", "label": "扣留"}
+  ],
+  "reasons": [{"id": "pepper_as_declared", "label": "三袋均為乾黑胡椒，與申報相符。"}],
+  "hidden_truth": {
+    "ruling_id": "clear",
+    "reason_id": "pepper_as_declared",
+    "citation_method": "contents",
+    "extra_duty": 0,
+    "success": "三袋乾黑胡椒均與申報相符，已按貨單放行。",
+    "clear": "已按貨單放行胡椒。",
+    "unsupported": "查驗結果不足以更改申報，原貨單不變。",
+    "hold": "沒有證據支持扣留胡椒船，港口未能收稅。"
+  }
+}
