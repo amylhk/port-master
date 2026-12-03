@@ -45,7 +45,7 @@ func _run() -> void:
     _expect(marker != null and not marker.disabled, "the berthed ship shows a clickable 驗貨 marker")
     _expect(_label_containing(game, "請按船旁的「驗貨」標記"), "the assistant says where to click to inspect")
     _expect(game._harbour_hint() == game._hint_text("inspect_berthed", ""), "the harbour hint points to the berth marker")
-    _expect(not _label_containing(marker, "分鐘") and not marker.tooltip_text.contains("分鐘") and _label_containing(game, "抽驗米袋") and _label_containing(game, "開箱查驗"), "neither rice nor other inspection markers expose timing")
+    _expect(not _label_containing(marker, "分鐘") and not marker.tooltip_text.contains("分鐘") and _label_containing(game, "抽驗米袋") and _label_containing(game, "查驗貨物"), "neither rice nor other inspection markers expose timing")
     if marker != null:
         marker.pressed.emit()
     else:
@@ -206,6 +206,7 @@ func _run() -> void:
     game.queue_free()
     await process_frame
     await _other_cases()
+    await _declared_cargo()
     await _cargo_manual_topics()
     await _wrong_rulings()
     await _harbour_status_routing()
@@ -438,6 +439,51 @@ func _other_cases() -> void:
             game.apply_stamp()
             _expect(game.day.flags.has(case_id + "_" + example[2]), "%s preserves its supported ruling" % example[0])
             _expect(game.last_feedback == game.day.inspections[case_id]["hidden_truth"]["success"], "%s retains every paragraph of the authored finding" % example[0])
+        game.queue_free()
+        await process_frame
+
+
+func _declared_cargo() -> void:
+    for example in [
+        ["rice", 0, "24袋米", "開封二十四號袋", ""],
+        ["pepper", 0, "3袋胡椒", "開封一號胡椒袋", ""],
+        ["porcelain", 0, "24甕瓷碗、10包生絲", "開封第7包生絲", "驗貨桌只列出抽驗包件。"],
+        ["resin", 60, "14箱乳香、6箱玫瑰水", "開封第3箱玫瑰水", "驗貨桌只列出抽驗包件。"],
+        ["tin", 70, "7籃錫錠", "開封其餘的籃子", "七籃分作兩組查驗。"],
+        ["cloth", 120, "2包靛藍棉布", "開封乙包", ""],
+    ]:
+        var game = DayOne.instantiate()
+        root.add_child(game)
+        if example[1] > 0:
+            game.assign_berth("rice", 0, false)
+            game.assign_berth("pepper", 1, false)
+            game.advance(example[1])
+        var ship_id: String = example[0]
+        _expect(_label_exists(game, example[2]), "%s shows the declared cargo at anchor" % ship_id)
+        game.request_berth(ship_id, 1)
+        var marker := _accessible_button(game, "驗貨")
+        _expect(marker != null and not marker.disabled, "%s has an enabled inspection marker after docking" % ship_id)
+        if marker != null:
+            marker.pressed.emit()
+        _expect(game.day.pending_case.get("id") == ship_id and _label_exists(game, "申報貨物：" + example[2]), "%s opens its matching declaration" % ship_id)
+        _expect(_accessible_button(game, example[3]) != null, "%s offers identifiable cargo to open" % ship_id)
+        if not example[4].is_empty():
+            _expect(_label_exists(game, example[4]), "%s explains why not every declared package has a button" % ship_id)
+        if ship_id == "pepper" and game.day.pending_case.get("id") == ship_id:
+            _expect(not _text_shown(game, "袋底沒有積水") and _disabled_button(game, "貨物"), "closed pepper sacks do not reveal citable findings")
+            _press_accessible(game, "開封一號胡椒袋")
+            _expect(game.day.minute_of_day == 545 and _text_shown(game, "袋底沒有積水") and _disabled_button(game, "貨物"), "one pepper sack costs five minutes and is not the whole shipment")
+            _press_accessible(game, "開封二號胡椒袋")
+            _press_accessible(game, "開封三號胡椒袋")
+            game.open_manual()
+            _press_text(game, "合上手冊")
+            game.choose_method("contents")
+            game.choose_stamp("clear")
+            game.apply_stamp()
+            _expect(game.day.flags.has("day_1_pepper_clear") and game.day.watch_score == 1 and game.day.duty == 0, "citing checked pepper supports clearance while unloading is in progress")
+            _press_text(game, "返回港口")
+            game.advance(45)
+            _expect(game.day.duty == 14, "pepper pays the existing duty when it unloads")
         game.queue_free()
         await process_frame
 
