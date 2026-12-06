@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="200" viewBox="0 0 880 200">
+  <defs>
+    <g id="sack">
+      <path d="M168 69q-15 32-16 69q-1 30 68 30t68-30q-1-37-16-69z"/>
+      <ellipse cx="220" cy="69" rx="52" ry="20" fill="#e3c393"/>
+      <path d="M172 83q48 16 96 0" fill="none"/>
+    </g>
+  </defs>
+  <g stroke="#76533b" stroke-width="4">
+    <use href="#sack" fill="#c69c6b"/>
+    <use href="#sack" x="440" fill="#b29a7c"/>
+  </g>
+  <g fill="#fff0c8" stroke="#9c7a50" stroke-width="1.5">
+    <ellipse cx="195" cy="66" rx="7" ry="3"/><ellipse cx="213" cy="59" rx="7" ry="3"/><ellipse cx="239" cy="62" rx="7" ry="3"/><ellipse cx="253" cy="71" rx="7" ry="3"/><ellipse cx="228" cy="76" rx="7" ry="3"/><ellipse cx="207" cy="75" rx="7" ry="3"/>
+  </g>
+  <path d="M634 72q-11-9 1-13q7-12 22-6q10-2 13 6q21-3 20 10q-4 11-32 11t-24-8z" fill="#c0ae83" stroke="#827651" stroke-width="2"/>
+  <path d="M598 144q15-8 31-5t26-7t30 0t35-4l5 12q-8 22-63 24q-48 1-64-20z" fill="#607777"/>
+  <path d="M747 104q-17 22 0 28q17-6 0-28z M771 120q-14 19 0 24q14-5 0-24z" fill="#668997"/>
+</svg>

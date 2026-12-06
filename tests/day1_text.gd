@@ -118,14 +118,16 @@ func _check_manual(digest: Variant) -> bool:
     for index in pages.size():
         var location := "manual/pages/%d" % index
         var page: Variant = pages[index]
-        if not _check_keys(page, ["topic", "title", "lines"], location) or not _check_length(page["title"], 6, location + "/title"):
+        if not _check_keys(page, ["topic", "title", "captions", "lines"], location) or not _check_length(page["title"], 6, location + "/title"):
             return false
         if page["topic"] not in ["weights", "marks", "seals", "testimony", "rice", "stamps"] or topics.has(page["topic"]):
             return _invalid("%s must have a unique, supported unlock topic." % location)
         topics[page["topic"]] = true
-        if not page["lines"] is Array or page["lines"].is_empty() or page["lines"].size() > 9:
-            return _invalid("%s/lines must hold 1 to 9 lines." % location)
-        for line in page["lines"]:
+        if not page["lines"] is Array or page["lines"].is_empty() or page["lines"].size() > 2:
+            return _invalid("%s/lines must hold 1 to 2 lines." % location)
+        if not page["captions"] is Array or page["captions"].is_empty():
+            return _invalid("%s/captions must label the diagram." % location)
+        for line in page["lines"] + page["captions"]:
             if not _check_length(line, 45, location + "/lines"):
                 return false
             # The digest may shorten the manual's wording, never change its numbers.

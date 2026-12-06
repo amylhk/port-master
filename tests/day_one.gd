@@ -74,7 +74,7 @@ func _run() -> void:
     _expect(correction_face.texture != null and correction_face.texture.resource_path == "res://assets/inspection/stamp_correct.png" and not correction.has_node("CorrectionStampFallback"), "the correction stamp uses the imported painting instead of its drawn fallback")
     _expect(_label_exists(game, "更正：申報有輕微錯漏；更正後放行貨物。"), "the desk explains correction without naming a case")
     var digest_order: Array[String] = []
-    for line in game.manual_pages()[-1]["lines"]:
+    for line in game.manual_pages()[-1]["captions"]:
         digest_order.append(str(line).get_slice("：", 0))
     _expect(stamp_order == digest_order, "the desk stamps follow the same order as the manual digest")
     _expect(manual_found, "the manual has a visible Traditional Chinese caption and accessible name")
@@ -113,14 +113,21 @@ func _run() -> void:
         game.manual_page = page
         game.render()
         await process_frame
-        var digest := game.find_children("*", "ScrollContainer", true, false)
-        _expect(not digest.is_empty() and not (digest[-1] as ScrollContainer).get_v_scroll_bar().visible, "digest page %d fits without scrolling" % (page + 1))
+        _check_manual_diagram(game, game.manual_pages()[page])
     _press_text(game, "合上手冊")
     _press_text(game, "查驗封印與過磅")
     game.open_manual()
     _press_text(game, "商號標記")
     _expect(_text_shown(game, "向左的魚：彭亨商人恩吉哈姆扎（已停權"), "the digest keeps the authored register")
+    _check_manual_diagram(game, game.manual_pages()[game.manual_page])
+    _press_text(game, "封印與重封")
+    _check_manual_diagram(game, game.manual_pages()[game.manual_page])
     _expect(_button_exists(game, "封印與重封") and _button_exists(game, "重量與計數") and not _button_exists(game, "糧貨抽驗"), "the first visible seals unlock their topics without exposing unrelated rice rules")
+    _press_text(game, "合上手冊")
+    game.show_evidence(2)
+    game.open_manual()
+    _press_text(game, "船方證詞")
+    _check_manual_diagram(game, game.manual_pages()[game.manual_page])
     _press_text(game, "合上手冊")
     var confirm := _accessible_button(game, "確認蓋印")
     _expect(confirm != null and confirm.text == "蓋印：罰款" and not confirm.disabled, "confirmation is enabled after selecting a stamp, reading the manual and citing evidence")
@@ -285,6 +292,8 @@ func _rice_spot_check() -> void:
     _expect(progress.value == 5 and progress.max_value == 60 and progress.get_rect().end.y < 670 and _label_exists(game, "10:00 卸完"), "the progress bar fills as the clock advances, keeping the finish time and tide legible")
     game.open_manual()
     _expect(_button_exists(game, "糧貨抽驗") and not _button_exists(game, "封印與重封"), "the first sack unlocks the rice page, not the seal rules")
+    _press_text(game, "糧貨抽驗")
+    _check_manual_diagram(game, game.manual_pages()[game.manual_page])
     _press_text(game, "合上手冊")
     var open_paint := _sack_paint(game, "查看一號袋")
     _expect(open_paint != null and open_paint.resource_path == "res://assets/art/inspection/rice_sack_open.png" and _sack_paint(game, "開封二號袋") == closed_paint, "only the opened sack switches paintings")
@@ -486,6 +495,35 @@ func _declared_cargo() -> void:
             _expect(game.day.duty == 14, "pepper pays the existing duty when it unloads")
         game.queue_free()
         await process_frame
+
+
+func _check_manual_diagram(game: Control, page: Dictionary) -> void:
+    var diagram := game.find_child("ManualDiagram", true, false)
+    _expect(diagram != null, "%s has an illustration" % page["topic"])
+    if diagram == null:
+        return
+    var pictures := diagram.find_children("*", "TextureRect", true, false)
+    var count: int = page["captions"].size() if page["topic"] in ["stamps", "seals"] else 1
+    _expect(pictures.size() == count, "%s draws the complete diagram" % page["topic"])
+    for picture: TextureRect in pictures:
+        _expect(picture.texture != null, "%s loads an illustration texture" % page["topic"])
+    for label: Label in diagram.find_children("*", "Label", true, false):
+        _expect(label.get_rect().end.y <= diagram.size.y, "%s captions fit without scrolling" % page["topic"])
+    if page["topic"] in ["stamps", "seals"] or pictures.is_empty():
+        return
+    var sketch: String = game.MANUAL_SKETCH % page["topic"]
+    var painted: String = game.MANUAL_ART % page["topic"]
+    var expected := painted if ResourceLoader.exists(painted, "Texture2D") else sketch
+    var plate := pictures[0] as TextureRect
+    _expect(plate.texture != null and plate.texture.resource_path == expected, "%s uses its painting when present, or its sketch otherwise" % page["topic"])
+    var preview := Control.new()
+    diagram.add_child(preview)
+    var imported := "res://assets/inspection/stamp_correct.png"
+    var fallback: TextureRect = game._manual_plate(preview, "res://missing-manual-test.png", sketch)
+    var replacement: TextureRect = game._manual_plate(preview, imported, sketch)
+    _expect(fallback.texture != null and fallback.texture.resource_path == sketch, "an absent painting uses the drawn fallback")
+    _expect(replacement.texture != null and replacement.texture.resource_path == imported, "an imported PNG overrides the fallback")
+    preview.free()
 
 
 func _cargo_manual_topics() -> void:
