@@ -655,10 +655,12 @@ func _citation_locks() -> void:
 
 func _partial_cargo_citations() -> void:
     for example in [
-        ["cloth", 120, "開封甲包", "20匹", "clear", true],
-        ["resin", 60, "開封第11箱乳香", "箱內沒有別的東西", "hold", false],
-        ["resin", 60, "開封無編號箱", "法里德", "hold", true],
-        ["pepper", 0, "開封一號胡椒袋", "袋底沒有積水", "clear", false],
+        ["cloth", 120, "開封甲包", "20匹", "clear", true, "開封乙包"],
+        ["cloth", 120, "開封乙包", "兩匹並未縫在一起", "clear", true, ""],
+        ["cloth", 120, "開封甲包", "20匹", "clear", false, ""],
+        ["resin", 60, "開封第11箱乳香", "箱內沒有別的東西", "hold", false, ""],
+        ["resin", 60, "開封無編號箱", "法里德", "hold", true, ""],
+        ["pepper", 0, "開封一號胡椒袋", "袋底沒有積水", "clear", false, ""],
     ]:
         var game = DayOne.instantiate()
         root.add_child(game)
@@ -673,16 +675,19 @@ func _partial_cargo_citations() -> void:
         _expect(_disabled_button(game, "重量") and _disabled_button(game, "證詞"), "%s does not unlock unexamined exterior evidence or testimony" % example[2])
         _press_text(game, "貨物")
         _expect(game.method == "contents", "%s accepts the cargo citation" % example[2])
-        if example[0] == "cloth":
-            _press_accessible(game, "開封乙包")
+        if not example[6].is_empty():
+            _press_accessible(game, example[6])
             _expect(not _disabled_button(game, "貨物") and _disabled_button(game, "重量"), "both cloth packages can be cited without the exterior check")
         game.open_manual()
         _press_text(game, "合上手冊")
         var inspection: Dictionary = game.day.inspection_for(game.day.pending_case)
+        var score: int = game.day.watch_score
         game.choose_stamp(example[4])
         game.apply_stamp()
         var supported: bool = example[5]
         _expect(game.day.pending_case.is_empty() and (game.last_feedback == inspection["hidden_truth"]["success"]) == supported, "%s receives credit only if the findings support the ruling" % example[2])
+        if example[0] == "cloth":
+            _expect(game.day.watch_score - score == (1 if supported else 0), "%s earns the correct-stamp point only when bundle 乙 was inspected" % example[2])
         game.queue_free()
         await process_frame
 

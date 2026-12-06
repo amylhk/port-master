@@ -47,7 +47,12 @@ const CRATE_NAMES := {
     "case_004": ["第11箱乳香", "第3箱玫瑰水", "無編號箱"],
 }
 const SAMPLED_CARGO := ["case_001", "case_004"]
-const CARGO_PROOF_PACKAGE := {"case_001": 1, "case_004": 2}
+const CARGO_PROOF_PACKAGES := {
+    "case_001": [1],
+    "case_002": [1],
+    "case_004": [2],
+    "day_1_pepper": [0, 1, 2],
+}
 
 class CratePicture extends Control:
     var opened: bool
@@ -1095,9 +1100,7 @@ func _all_packages_open(case_id: String) -> bool:
 
 
 func _cargo_proof_uncovered(case_id: String) -> bool:
-    if CARGO_PROOF_PACKAGE.has(case_id):
-        return opened_crates.has(CARGO_PROOF_PACKAGE[case_id])
-    return _all_packages_open(case_id)
+    return CARGO_PROOF_PACKAGES.has(case_id) and CARGO_PROOF_PACKAGES[case_id].all(func(index: int) -> bool: return opened_crates.has(index))
 
 
 func _citation_sack(id: String) -> int:
