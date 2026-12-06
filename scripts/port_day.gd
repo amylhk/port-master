@@ -372,7 +372,7 @@ func rule(ruling_id: String, reason_id: String) -> void:
     _resolve_ruling(ruling_id, reason_id == truth["reason_id"], "")
 
 
-func rule_with_method(ruling_id: String, method_id: String, cited_sack := -1) -> void:
+func rule_with_method(ruling_id: String, method_id: String, cited_sack := -1, evidence_uncovered := true) -> void:
     if pending_case.is_empty() or ruling_id.is_empty():
         return
     if method_id.is_empty() and not (_watch_active() and ruling_id == "clear"):
@@ -383,7 +383,7 @@ func rule_with_method(ruling_id: String, method_id: String, cited_sack := -1) ->
         _rule_rice(ruling_id, cited_sack if method_id == "contents" else -1)
         return
     var truth: Dictionary = inspection_for(pending_case)["hidden_truth"]
-    _resolve_ruling(ruling_id, method_id in _citation_methods(truth), method_id)
+    _resolve_ruling(ruling_id, evidence_uncovered and method_id in _citation_methods(truth), method_id)
 
 
 func _citation_methods(truth: Dictionary) -> Array:

@@ -96,7 +96,7 @@ func _run() -> void:
     _expect(game.detail_open and not game.detail_text.contains("天猛公") and game.detail_text.contains("肉豆蔻，約18斤"), "full desk evidence keeps the observations without suggesting a referral")
     _expect(game.day.inspections["case_001"]["evidence"][3]["text"].contains("天猛公"), "neutral presentation leaves the authored case unchanged")
     _press_text(game, "返回驗貨桌")
-    _expect(not game.viewed.has("contents"), "cargo is not ready to cite while a package remains closed")
+    _expect(game.viewed.has("contents") and not _disabled_button(game, "貨物"), "uncovered cargo can be cited while a package remains closed")
     _press_accessible(game, "開封第7包生絲")
     _expect(_text_shown(game, "生絲已乾") and not _text_shown(game, "肉豆蔻，約18斤"), "opening the silk does not combine findings")
     _press_accessible(game, "查看後排陶甕")
@@ -224,6 +224,7 @@ func _run() -> void:
     await _duty_score()
     await _closing_help_focus()
     await _citation_locks()
+    await _partial_cargo_citations()
     await _timing_and_departure()
     await _declaration_during_other_inspection()
     await _non_rice_tide()
@@ -481,7 +482,7 @@ func _declared_cargo() -> void:
         if ship_id == "pepper" and game.day.pending_case.get("id") == ship_id:
             _expect(not _text_shown(game, "袋底沒有積水") and _disabled_button(game, "貨物"), "closed pepper sacks do not reveal citable findings")
             _press_accessible(game, "開封一號胡椒袋")
-            _expect(game.day.minute_of_day == 545 and _text_shown(game, "袋底沒有積水") and _disabled_button(game, "貨物"), "one pepper sack costs five minutes and is not the whole shipment")
+            _expect(game.day.minute_of_day == 545 and _text_shown(game, "袋底沒有積水") and not _disabled_button(game, "貨物"), "one pepper sack costs five minutes and its finding can be cited")
             _press_accessible(game, "開封二號胡椒袋")
             _press_accessible(game, "開封三號胡椒袋")
             game.open_manual()
@@ -650,6 +651,40 @@ func _citation_locks() -> void:
     _expect(game.day.flags.has("case_001_clear") and game.opened_crates.is_empty() and game.last_feedback.contains("未引用"), "withdrawing a citation restores clearance without citing evidence or opening cargo")
     game.queue_free()
     await process_frame
+
+
+func _partial_cargo_citations() -> void:
+    for example in [
+        ["cloth", 120, "開封甲包", "20匹", "clear", true],
+        ["resin", 60, "開封第11箱乳香", "箱內沒有別的東西", "hold", false],
+        ["resin", 60, "開封無編號箱", "法里德", "hold", true],
+        ["pepper", 0, "開封一號胡椒袋", "袋底沒有積水", "clear", false],
+    ]:
+        var game = DayOne.instantiate()
+        root.add_child(game)
+        if example[1] > 0:
+            game.assign_berth("rice", 0, false)
+            game.assign_berth("pepper", 1, false)
+            game.advance(example[1])
+        game.assign_berth(example[0], 1, true)
+        _expect(_disabled_button(game, "貨物"), "%s cannot cite unopened packages" % example[0])
+        _press_accessible(game, example[2])
+        _expect(_text_shown(game, example[3]) and not _disabled_button(game, "貨物"), "%s can cite the visible finding immediately" % example[2])
+        _expect(_disabled_button(game, "重量") and _disabled_button(game, "證詞"), "%s does not unlock unexamined exterior evidence or testimony" % example[2])
+        _press_text(game, "貨物")
+        _expect(game.method == "contents", "%s accepts the cargo citation" % example[2])
+        if example[0] == "cloth":
+            _press_accessible(game, "開封乙包")
+            _expect(not _disabled_button(game, "貨物") and _disabled_button(game, "重量"), "both cloth packages can be cited without the exterior check")
+        game.open_manual()
+        _press_text(game, "合上手冊")
+        var inspection: Dictionary = game.day.inspection_for(game.day.pending_case)
+        game.choose_stamp(example[4])
+        game.apply_stamp()
+        var supported: bool = example[5]
+        _expect(game.day.pending_case.is_empty() and (game.last_feedback == inspection["hidden_truth"]["success"]) == supported, "%s receives credit only if the findings support the ruling" % example[2])
+        game.queue_free()
+        await process_frame
 
 
 func _disabled_button(node: Node, caption: String) -> bool:
