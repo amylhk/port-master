@@ -3,6 +3,9 @@ extends Control
 
 const PortDay = preload("res://scripts/port_day.gd")
 const MANUAL_TITLE := "驗貨手冊"
+const MANUAL_ART := "res://assets/inspection/manual/%s.png"
+const MANUAL_SKETCH := "res://assets/inspection/manual_%s.svg"
+const MANUAL_SEALS := ["intact", "weathered", "broken", "tampered"]
 const ROMANIZED_TITLE := "Gangwuzhang: Maliujia 1511 - Di Yi Ri"
 const INK := Color("#f4ead0")
 const MUTED := Color("#b9cfca")
@@ -1187,10 +1190,33 @@ func _manual() -> void:
             _style_paper_button(tab)
             tab.add_theme_color_override("font_color", BROWN)
             tab.add_theme_color_override("font_hover_color", BROWN)
-    var lines := PackedStringArray()
-    for line in pages[manual_page]["lines"]:
-        lines.append("・" + str(line))
-    _reading(book, "\n".join(lines), Rect2(30, 122, 880, 322), BROWN, 20)
+    var page: Dictionary = pages[manual_page]
+    var diagram := _panel(book, Rect2(30, 127, 880, 292), PAPER.darkened(0.035))
+    diagram.name = "ManualDiagram"
+    _manual_art(diagram, page["topic"])
+    var captions: Array = page["captions"]
+    var column := 880.0 / captions.size()
+    for index in captions.size():
+        _text(diagram, captions[index], Rect2(index * column + 9, 203, column - 18, 75), 17, BROWN, true)
+    _text(book, "\n".join(PackedStringArray(page["lines"])), Rect2(30, 428, 880, 60), 19, BROWN, true)
+
+
+func _manual_art(diagram: Control, topic: String) -> void:
+    if topic == "stamps":
+        var index := 0
+        for id in STAMP_ART:
+            _image(diagram, "res://assets/inspection/%s.png" % STAMP_ART[id], Rect2(44 + 220 * index, 24, 132, 152))
+            index += 1
+    elif topic == "seals":
+        for index in MANUAL_SEALS.size():
+            _image(diagram, "res://assets/inspection/seal_clay_%s.png" % MANUAL_SEALS[index], Rect2(44 + 220 * index, 24, 132, 152))
+    else:
+        _manual_plate(diagram, MANUAL_ART % topic, MANUAL_SKETCH % topic)
+
+
+func _manual_plate(diagram: Control, painted_path: String, sketch_path: String) -> TextureRect:
+    var path := painted_path if ResourceLoader.exists(painted_path, "Texture2D") else sketch_path
+    return _image(diagram, path, Rect2(0, 0, 880, 200))
 
 
 func _manual_tab(index: int) -> void:
