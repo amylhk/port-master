@@ -47,6 +47,12 @@ const CRATE_NAMES := {
     "case_004": ["第11箱乳香", "第3箱玫瑰水", "無編號箱"],
 }
 const SAMPLED_CARGO := ["case_001", "case_004"]
+const CARGO_PROOF_PACKAGES := {
+    "case_001": [1],
+    "case_002": [1],
+    "case_004": [2],
+    "day_1_pepper": [0, 1, 2],
+}
 
 class CratePicture extends Control:
     var opened: bool
@@ -677,10 +683,8 @@ func _desk() -> void:
     if not manual_seen:
         if viewed.has("contents"):
             instruction = _hint_text("check_manual", "請對照手冊，核實驗貨發現。")
-        elif opened_crates.is_empty():
-            instruction = _hint_text("open_cargo", "打開包件，查看內容。")
         else:
-            instruction = "可繼續查驗桌上其餘包件。"
+            instruction = _hint_text("open_cargo", "打開包件，查看內容。")
     elif _can_file_stamp():
         instruction = "按下印章旁的「蓋印：%s」提交判決。" % STAMPS[stamp]
     elif not stamp.is_empty() or method.is_empty():
@@ -847,7 +851,7 @@ func _crate_findings(panel: Control, inspection: Dictionary) -> void:
             findings = findings[0].split("他們再", false, 1)
             var weighing := findings[1].split("，", false, 1)
             findings[1] = "搬運工" + weighing[0] + "。"
-            if viewed.has("contents"):
+            if _all_packages_open(case_id):
                 findings[selected_crate] += "\n\n全批錫錠：" + weighing[1]
         "case_004":
             findings[2] += "\n\n" + findings[3]
@@ -892,12 +896,11 @@ func open_crate(index: int) -> void:
         "case_002":
             manual_topics["weights"] = true
         "case_003":
-            if opened_crates.size() == count:
+            if _all_packages_open(inspection["id"]):
                 manual_topics["weights"] = true
     selected_crate = index
     evidence_index = 3
-    if rice_spot_check or opened_crates.size() == count:
-        viewed["contents"] = true
+    viewed["contents"] = true
     render()
 
 
@@ -1038,6 +1041,8 @@ func _stamp_rack(inspection: Dictionary) -> void:
         button.tooltip_text = METHOD_TITLES[id] if not button.disabled else "尚未查驗"
         if id == "contents" and day.is_rice_spot_check(day.pending_case) and opened_crates.has(selected_crate):
             button.tooltip_text = "引用%s的貨物查驗結果" % inspection["sacks"][selected_crate]["label"]
+        elif id == "contents" and not button.disabled:
+            button.tooltip_text = "引用已開封包件的查驗結果"
         if _citation_selected(id, _citation_sack(id)):
             button.tooltip_text = "取消引用"
             button.add_theme_stylebox_override("normal", _style(Color("#346052"), GOLD, 2))
@@ -1090,6 +1095,14 @@ func _can_cite(id: String, sack: int) -> bool:
     return viewed.has(id) and (id != "contents" or not day.is_rice_spot_check(day.pending_case) or opened_crates.has(sack))
 
 
+func _all_packages_open(case_id: String) -> bool:
+    return opened_crates.size() == CRATE_NAMES[case_id].size()
+
+
+func _cargo_proof_uncovered(case_id: String) -> bool:
+    return CARGO_PROOF_PACKAGES.has(case_id) and CARGO_PROOF_PACKAGES[case_id].all(func(index: int) -> bool: return opened_crates.has(index))
+
+
 func _citation_sack(id: String) -> int:
     return selected_crate if id == "contents" and day.is_rice_spot_check(day.pending_case) else -1
 
@@ -1137,8 +1150,9 @@ func apply_stamp() -> void:
     var truth: Dictionary = inspection.get("hidden_truth", {})
     var rice_spot_check := day.is_rice_spot_check(day.pending_case)
     var ruling_matches: bool = stamp == truth.get("ruling_id")
-    var evidence_matches: bool = not rice_spot_check and method in day._citation_methods(truth)
-    day.rule_with_method(stamp, method, cited_sack)
+    var evidence_uncovered: bool = rice_spot_check or method != "contents" or _cargo_proof_uncovered(inspection["id"])
+    var evidence_matches: bool = not rice_spot_check and evidence_uncovered and method in day._citation_methods(truth)
+    day.rule_with_method(stamp, method, cited_sack, evidence_uncovered)
     # The model's legacy diagnostic scaffolding is English; the played desk is not.
     last_feedback = day.ruling_note if rice_spot_check or (ruling_matches and evidence_matches) else day.ruling_note.split("\n\n")[0]
     if not rice_spot_check and method.is_empty():
