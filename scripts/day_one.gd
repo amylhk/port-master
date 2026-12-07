@@ -30,7 +30,7 @@ const RICE_SACK_ART := {
     false: "res://assets/art/inspection/rice_sack_closed.png",
     true: "res://assets/art/inspection/rice_sack_open.png",
 }
-const DUTY_HELP := "盡忠職守是衡量港務長值勤表現的分數。\n\n加分：查獲不合格貨物或走私、正確蓋印，以及安排船隻準時卸貨。\n\n放行有輕微問題的貨物扣一分；放行走私等嚴重違規的貨物扣三分。錯判或船隻不滿離港亦會扣分。\n\n貨物符合申報時，略過驗貨不會扣分。"
+const DUTY_HELP := "盡忠職守是衡量港務長值勤表現的分數。\n\n加分：查獲不合格貨物或走私、正確蓋印。只有判決正確的船隻準時卸貨，才另加一分。\n\n放行有輕微問題的貨物扣一分；放行走私等嚴重違規的貨物扣三分。錯判或船隻不滿離港亦會扣分。\n\n貨物符合申報時，略過驗貨不會扣分。"
 const CAPTAIN_MINUTES := 3
 const CREW_MINUTES := 5
 const DOCUMENT_MINUTES := 2
@@ -81,8 +81,6 @@ class SackPicture extends Control:
     func _draw() -> void:
         if paint != null:
             draw_texture_rect(paint, Rect2(-9, -7, 60, 70), false)
-            if exterior_stain:
-                _stain()
             return
         var outline := PackedVector2Array([
             Vector2(11, 17), Vector2(6, 10), Vector2(36, 10), Vector2(31, 17),
@@ -805,6 +803,7 @@ func _cargo_crates(inspection: Dictionary) -> void:
     var names: Array = inspection["sacks"].map(func(sack: Dictionary) -> String: return sack["label"]) if rice_spot_check else CRATE_NAMES[inspection["id"]]
     var columns := 6 if rice_spot_check else names.size()
     var pitch := 264.0 / columns
+    var stained_paint := _texture(DESK_ART + "rice_sack_closed_wet.png") if rice_spot_check else null
     for index in names.size():
         var opened := opened_crates.has(index)
         var row := floori(float(index) / columns)
@@ -820,12 +819,10 @@ func _cargo_crates(inspection: Dictionary) -> void:
         picture.opened = opened
         if rice_spot_check:
             picture.paint = rice_sack_paint.get(opened)
-            if not opened and inspection["sacks"][index].get("wet", false):
-                var wet_paint := _texture(DESK_ART + "rice_sack_closed_wet.png")
-                if wet_paint != null:
-                    picture.paint = wet_paint
-                else:
-                    picture.exterior_stain = true
+            var sack: Dictionary = inspection["sacks"][index]
+            if not opened and (sack.get("wet", false) or sack.get("stained", false)):
+                picture.paint = stained_paint
+                picture.exterior_stain = stained_paint == null
             picture.position = Vector2(8, 5)
             picture.scale = Vector2(0.53, 0.53)
         elif uses_sacks:
@@ -1154,8 +1151,11 @@ func _detail_plate(panel: Control, inspection: Dictionary, index: int) -> void:
             illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
             panel.add_child(illustration)
     elif not _package_plate(panel, inspection, index, area):
-        var well := _panel(panel, area, Color("#664b38"))
         var pepper: bool = inspection["id"] == "day_1_pepper"
+        if pepper and _image(panel, DESK_ART + "pepper_detail.png", area).texture != null:
+            return
+        var well := _panel(panel, area, Color("#664b38"))
+        well.name = "CargoCloseupFallback"
         var cargo = SackPicture.new() if pepper else CratePicture.new()
         cargo.opened = true
         cargo.position = Vector2(175, 23) if pepper else Vector2(120, 0)
@@ -1458,7 +1458,16 @@ func _header(title: String, clock: String) -> void:
     _text(surface, title, Rect2(26, 32, 900, 38), 26)
     _text(surface, "國庫  %d" % day.duty, Rect2(428, 27, 140, 36), 20, GOLD, true)
     _text(surface, "存糧  %d 袋" % day.watch_stock, Rect2(576, 27, 156, 36), 20, GOLD, true)
-    var duty_help := _button(surface, "", Rect2(737, 27, 183, 36), show_detail.bind("盡忠職守", DUTY_HELP, "關閉說明"))
+    var duty_body := DUTY_HELP
+    if not day.watch_duty_changes.is_empty():
+        var breakdown := "\n".join(day.watch_duty_changes)
+        duty_body = "本次分數變動\n" + breakdown + "\n\n" + duty_body
+        var recap := "　／　".join(day.watch_duty_changes)
+        if day.watch_duty_changes.size() > 2:
+            recap = "盡忠職守有 %d 項變動，請按「說明」查看明細。" % day.watch_duty_changes.size()
+        _text(surface, recap, Rect2(420, 4, 832, 22), 14, GOLD)
+    var duty_help := _button(surface, "", Rect2(737, 27, 183, 36), show_detail.bind("盡忠職守", duty_body, "關閉說明"))
+    duty_help.tooltip_text = "\n".join(day.watch_duty_changes)
     duty_help.accessibility_name = "盡忠職守說明"
     _text(duty_help, "盡忠職守  %d" % day.watch_score, Rect2(4, 0, 126, 36), 20, GOLD, true)
     _text(duty_help, "說明", Rect2(129, 0, 46, 36), 14, INK, true)
