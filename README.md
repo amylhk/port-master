@@ -10,7 +10,7 @@ A historical trading-hub game set in Melaka before the Portuguese conquest of 15
 2. Import this folder by selecting `project.godot` in Godot Project Manager.
 3. Run the project (F5).
 4. Drag a waiting ship onto a highlighted empty berth, or click the ship and then the berth. Read its unloading duration and departure deadline before committing. Use the clock buttons to advance time; thinking and reading do not run a real-time clock.
-5. Case ships offer declared unloading or detailed inspection. Inspection occupies the chosen berth and advances time by its fixed cost; the other berth and scheduled arrivals keep working. Open physical evidence, consult the manual, choose an evidence citation and a plain ruling stamp, then stamp the declaration. Full original evidence is one click away; consequences appear only after filing.
+5. Berthed ships wait for a ruling before unloading. Each new check costs a fixed amount of time; other cleared ships keep unloading and arrivals continue. Inspect physical cargo, speak to the captain or crew, consult the manual, and stamp the declaration. You can clear on the declaration alone; reserve enough time after the ruling to unload before the tide.
 6. Close the watch when ready, or automatically at 17:00. The closing ledger records duty, rice supply and lost trade. Replay restores the morning. Deputies, offers, economy, evenings and later days are deliberately absent from this new main scene.
 
 The previous fifteen-day Stage B prototype remains available in `scenes/harbour.tscn` for regression checks and later development, not as the current player entry point. Stage D remains unmerged.
@@ -21,7 +21,7 @@ The previous fifteen-day Stage B prototype remains available in `scenes/harbour.
 - Isometric harbour art uses the existing asset paths; the scene remains playable with older art
 - The painted sea extends beyond the centered play surface on non-16:9 windows
 - Original six Day 1 ships, departure deadlines, two berths and three anchorage slots
-- Original parallel unloading, fixed inspection time costs and four authored cases
+- Parallel unloading after clearance, fixed per-check inspection costs and six Day 1 cases
 - Hands-on cargo, seals, scales, testimony, paged manual and unselected plain stamps
 - Parchment-and-teal desk, short copy with full evidence on click, closing and replay
 

@@ -25,19 +25,20 @@ const METHOD_TITLES := {"marks": "比對商號標記與封印", "measurements": 
 const STAMPS := {"clear": "放行", "minor_fault": "更正", "major_fraud": "罰款", "hold": "扣留"}
 const STAMP_ART := {"clear": "stamp_clear", "minor_fault": "stamp_correct", "major_fraud": "stamp_fine", "hold": "stamp_hold"}
 const CORRECTION_HELP := "更正：申報有輕微錯漏；更正後放行貨物。"
+const DESK_ART := "res://assets/art/inspection/"
 const RICE_SACK_ART := {
     false: "res://assets/art/inspection/rice_sack_closed.png",
     true: "res://assets/art/inspection/rice_sack_open.png",
 }
-const DUTY_HELP := "盡忠職守是衡量港務長值勤表現的分數。\n\n加分：查獲不合格貨物或走私、正確蓋印，以及安排船隻準時卸貨。\n\n扣分：放行不合格貨物、錯判而冤枉誠實商人，或有船隻不滿離港。\n\n貨物符合申報時，略過驗貨不會扣分。"
+const DUTY_HELP := "盡忠職守是衡量港務長值勤表現的分數。\n\n加分：查獲不合格貨物或走私、正確蓋印，以及安排船隻準時卸貨。\n\n放行有輕微問題的貨物扣一分；放行走私等嚴重違規的貨物扣三分。錯判或船隻不滿離港亦會扣分。\n\n貨物符合申報時，略過驗貨不會扣分。"
 const CAPTAIN_MINUTES := 3
 const CREW_MINUTES := 5
 const DOCUMENT_MINUTES := 2
 const EXTERIOR_MINUTES := 2
 const TEACHING := {
-    "berth": "船一靠泊便開始卸貨，驗貨期間也會繼續。可按船旁的「驗貨」標記查驗。",
+    "berth": "兩艘船靠泊後均須等候查驗，共用有限的驗貨時間。蓋印後才開始卸貨。",
     "inspect": "查驗會花時間，翻閱手冊則不計時。可引用已查驗的證據，並在離港前蓋印。",
-    "stamp": "卸貨和蓋印都完成後，結果便會反映在上方的國庫、存糧和盡忠職守。",
+    "stamp": "蓋印後才開始卸貨。卸妥後，結果會反映在上方的國庫、存糧和盡忠職守。",
 }
 const CRATE_NAMES := {
     "day_1_pepper": ["一號胡椒袋", "二號胡椒袋", "三號胡椒袋"],
@@ -75,10 +76,13 @@ class CratePicture extends Control:
 class SackPicture extends Control:
     var opened: bool
     var paint: Texture2D
+    var exterior_stain := false
 
     func _draw() -> void:
         if paint != null:
             draw_texture_rect(paint, Rect2(-9, -7, 60, 70), false)
+            if exterior_stain:
+                _stain()
             return
         var outline := PackedVector2Array([
             Vector2(11, 17), Vector2(6, 10), Vector2(36, 10), Vector2(31, 17),
@@ -93,6 +97,51 @@ class SackPicture extends Control:
                 draw_circle(grain, 2.5, PAPER, true, -1, true)
         else:
             draw_line(Vector2(10, 17), Vector2(32, 17), BROWN, 2, true)
+            if exterior_stain:
+                _stain()
+
+    func _stain() -> void:
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(8, 43), Vector2(10, 33), Vector2(14, 30), Vector2(19, 34),
+            Vector2(23, 32), Vector2(29, 37), Vector2(34, 36), Vector2(35, 45),
+            Vector2(26, 49), Vector2(12, 48),
+        ]), Color("#524e3c"))
+
+class CaptainBust extends Control:
+    func _draw() -> void:
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(8, 136), Vector2(17, 107), Vector2(43, 92), Vector2(75, 92),
+            Vector2(103, 107), Vector2(114, 136),
+        ]), Color("#326b65"))
+        draw_rect(Rect2(49, 73, 22, 26), Color("#a86e4d"))
+        draw_circle(Vector2(59, 56), 28, Color("#c58f66"), true, -1, true)
+        draw_circle(Vector2(49, 58), 2, BROWN, true, -1, true)
+        draw_circle(Vector2(70, 58), 2, BROWN, true, -1, true)
+        draw_line(Vector2(54, 73), Vector2(65, 73), BROWN, 2, true)
+        draw_colored_polygon(PackedVector2Array([
+            Vector2(25, 45), Vector2(32, 22), Vector2(62, 12), Vector2(83, 23),
+            Vector2(92, 44), Vector2(70, 38), Vector2(44, 46),
+        ]), Color("#9b6249"))
+        draw_line(Vector2(26, 45), Vector2(91, 44), GOLD, 3, true)
+
+class RiceCloseup extends Control:
+    var wet := false
+
+    func _draw() -> void:
+        draw_rect(Rect2(0, 0, 640, 320), Color("#664b38"))
+        draw_set_transform(Vector2(320, 160), 0, Vector2(1, 0.55))
+        draw_circle(Vector2.ZERO, 244, Color("#a37446"), true, -1, true)
+        draw_circle(Vector2.ZERO, 214, Color("#5d3f2c"), true, -1, true)
+        draw_circle(Vector2.ZERO, 191, Color("#cbbb98") if wet else Color("#e0c99f"), true, -1, true)
+        for index in 480:
+            var angle := index * 2.399963
+            var radius := sqrt((index + 0.5) / 480.0) * 187.0
+            var grain := Vector2.from_angle(angle) * radius
+            var tint := Color("#ecdfc1") if not wet or index % 5 < 2 else Color("#928371")
+            draw_line(grain, grain + Vector2.from_angle(index * 1.7) * 6, tint, 3, true)
+        if wet:
+            for patch in [Vector2(-84, -53), Vector2(48, 28), Vector2(104, -48), Vector2(-4, 105)]:
+                draw_circle(patch, 31, Color(0.23, 0.29, 0.26, 0.44), true, -1, true)
 
 class ShipToken extends Button:
     var ship: Dictionary
@@ -191,6 +240,9 @@ var detail_open := false
 var detail_title := ""
 var detail_text := ""
 var detail_close_caption := ""
+var detail_package := -1
+var desk_speaker := ""
+var desk_dialogue := ""
 var notes_id := "port_day"
 var last_feedback := ""
 var rice_sack_paint := {}
@@ -371,10 +423,10 @@ func _morning_voice() -> void:
             if day.is_rice_spot_check(ship):
                 cargo_action = "抽驗米袋"
             line = "大人，%s已靠泊位%d。請按船旁的「驗貨」標記%s。" % [ship["name"], slot + 1, cargo_action]
-            caption = "未驗貨，離港時按申報處理"
+            caption = "等候蓋印 · 尚未卸貨"
             action = inspect_berth.bind(slot)
         else:
-            line = "大人，%s已來不及在潮汐前驗貨；若已卸妥，離港時按申報放行。" % ship["name"]
+            line = "大人，%s未能及時蓋印，不能卸貨。" % ship["name"]
     var late_ships := PackedStringArray()
     for ship in day.waiting:
         if day.can_request_departure(ship):
@@ -483,7 +535,7 @@ func _berth_inspection_marker(target: Control, ship: Dictionary, slot: int) -> v
     marker.set_drag_forwarding(Callable(), target._can_drop_data, target._drop_data)
     marker.disabled = not can_inspect
     var rice_spot_check := day.is_rice_spot_check(ship)
-    marker.tooltip_text = "按下進入驗貨桌；卸貨不中斷。"
+    marker.tooltip_text = "按下進入驗貨桌；蓋印後才可卸貨。"
     if not can_inspect:
         marker.tooltip_text = "已來不及在潮汐前完成驗貨。"
     for state in ["normal", "hover", "pressed", "focus"]:
@@ -536,6 +588,8 @@ func _reset_desk() -> void:
     selected_crate = 0
     viewed.clear()
     examined_sources.clear()
+    desk_speaker = ""
+    desk_dialogue = ""
     cited_sack = -1
     method = ""
     stamp = ""
@@ -666,7 +720,7 @@ func _next_bell_minute() -> int:
     for ship in day.berths:
         if not ship.get("held_at_berth", false):
             next = mini(next, int(ship["departure"]))
-            if int(ship["remaining"]) > 0:
+            if int(ship["remaining"]) > 0 and not day.awaits_watch_ruling(ship):
                 next = mini(next, day.minute_of_day + int(ship["remaining"]))
     for ship in day.waiting:
         next = mini(next, int(ship["departure"]))
@@ -684,6 +738,7 @@ func close_watch() -> void:
 func _desk() -> void:
     var inspection := day.inspection_for(day.pending_case)
     var rice_spot_check := day.is_rice_spot_check(day.pending_case)
+    _panel(surface, Rect2(0, 0, 1280, 720), Color("#523b2e"))
     _image(surface, inspection.get("art", {}).get("desk", ""), Rect2(0, 0, 1280, 720))
     _header("驗貨桌  /  " + day.pending_case["name"], PortDay.clock(day.minute_of_day) + "   /   驗貨計時")
     var instruction := "逐一查驗包件、核對手冊，再選擇證據及判決印章。"
@@ -702,11 +757,13 @@ func _desk() -> void:
     else:
         instruction = "選擇印章，再按旁邊的蓋印按鈕。"
     if rice_spot_check and stamp.is_empty() and not manual_seen:
-        instruction = "卸貨仍在進行；可抽驗任一米袋，並在離港前蓋印。"
+        instruction = "可抽驗任一米袋。請預留卸貨時間，蓋印後才開始卸貨。"
     if not day.watch_rice_report.is_empty():
         instruction = day.watch_rice_report
     if day.inspection_would_miss_tide(CREW_MINUTES):
         instruction = "同僚：離港潮將至，再花五分鐘查驗便來不及蓋印。"
+    elif day.minute_of_day > day.latest_unloading_start(day.pending_case):
+        instruction = "同僚：現在蓋印也來不及在潮汐前卸妥。"
     _hint(instruction)
     # Physical tools live on the left; the declaration and findings share the desk.
     _panel(surface, Rect2(16, 151, 284, 552), PAPER)
@@ -731,25 +788,12 @@ func _desk() -> void:
 
 
 func _unloading_progress() -> void:
-    var remaining := int(day.pending_case["remaining"])
     var tide := int(day.pending_case["departure"])
-    var duration := int(day.pending_case["minutes"])
-    var unloading := "已卸完" if remaining == 0 else "%s 卸完" % PortDay.clock(day.minute_of_day + remaining)
-    var progress := ProgressBar.new()
-    progress.position = Vector2(28, 653)
-    progress.max_value = duration
-    progress.value = duration - remaining
-    progress.show_percentage = false
-    progress.accessibility_name = "卸貨進度"
-    progress.accessibility_description = unloading
-    progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    progress.add_theme_stylebox_override("background", _style(PAPER.darkened(0.12), BROWN, 1))
-    progress.add_theme_stylebox_override("fill", _style(Color("#417b69"), Color("#417b69"), 0))
-    surface.add_child(progress)
-    progress.size = Vector2(260, 12)
-    _text(surface, unloading, Rect2(28, 625, 260, 23), 16, BROWN)
-    var timing_color := Color("#9b3529") if day.inspection_would_miss_tide(CREW_MINUTES) else BROWN
-    _text(surface, "離港潮 %s · 須在此前蓋印" % PortDay.clock(tide), Rect2(28, 670, 260, 23), 14, timing_color)
+    var latest := day.latest_unloading_start(day.pending_case)
+    var timing_color := Color("#9b3529") if day.minute_of_day >= latest else BROWN
+    _text(surface, "尚未卸貨 · 卸貨需 %d 分鐘" % day.pending_case["remaining"], Rect2(28, 625, 260, 23), 16, BROWN)
+    _text(surface, "最遲 %s 蓋印才及時卸妥" % PortDay.clock(latest), Rect2(28, 647, 260, 23), 15, timing_color)
+    _text(surface, "離港潮 %s" % PortDay.clock(tide), Rect2(28, 670, 260, 23), 14, BROWN)
 
 
 func _cargo_crates(inspection: Dictionary) -> void:
@@ -773,12 +817,20 @@ func _cargo_crates(inspection: Dictionary) -> void:
         picture.opened = opened
         if rice_spot_check:
             picture.paint = rice_sack_paint.get(opened)
+            if not opened and inspection["sacks"][index].get("wet", false):
+                var wet_paint := _texture(DESK_ART + "rice_sack_closed_wet.png")
+                if wet_paint != null:
+                    picture.paint = wet_paint
+                else:
+                    picture.exterior_stain = true
             picture.position = Vector2(8, 5)
             picture.scale = Vector2(0.53, 0.53)
         elif uses_sacks:
+            if not opened:
+                picture.paint = _texture(DESK_ART + "pepper_sack_closed.png")
             picture.scale = Vector2(0.85, 0.85)
             picture.position.x = (pitch - 40) * 0.5
-        button.tooltip_text = names[index] + (" · 已開封" if opened else " · 開封 ＋%d 分鐘" % inspection["minutes_per_package"])
+        button.tooltip_text = names[index] + (" · 按下細看" if opened else " · 開封 ＋%d 分鐘" % inspection["minutes_per_package"])
         button.add_child(picture)
         if rice_spot_check:
             _text(button, str(index + 1), Rect2(0, 36, pitch - 4, 20), 13, BROWN, true)
@@ -788,30 +840,53 @@ func _cargo_crates(inspection: Dictionary) -> void:
 
 
 func _declaration(inspection: Dictionary) -> void:
-    var paper := _panel(surface, Rect2(318, 161, 399, 360), PAPER)
-    var declared: Dictionary = inspection["evidence"][0]
-    _text(paper, "申報貨單", Rect2(20, 14, 359, 28), 18, BROWN)
-    _text(paper, declared["title"], Rect2(20, 47, 359, 56), 24, BROWN)
-    var text := str(declared["text"])
-    var paragraphs := text.split("\n\n", false)
-    var ship := day.pending_case
-    var cargo := "申報貨物：%s" % ship.get("declared_cargo", ship["cargo"])
-    _text(paper, cargo, Rect2(20, 96, 359, 24), 16, BROWN)
+    var booth := _panel(surface, Rect2(318, 151, 399, 187), Color("#203d3d"))
     var copy: Dictionary = short_copy.get("cases", {}).get(inspection["id"], {})
     var portrait: String = copy.get("speaker_id", "")
-    if not portrait.is_empty():
-        _image(paper, "res://assets/art/portraits/%s.png" % portrait, Rect2(20, 126, 86, 93))
-    var inset := 112 if not portrait.is_empty() else 20
-    var preview: String = copy.get("line", "請查閱完整貨單，核對船方申報。")
-    if viewed.has("manifest"):
-        preview = copy.get("line", paragraphs[mini(1, paragraphs.size() - 1)])
-    _text(paper, preview, Rect2(inset, 125, 379 - inset, 59), 17, BROWN)
+    var portrait_path := DESK_ART + "captain_generic.png" if portrait.is_empty() else "res://assets/art/portraits/%s.png" % portrait
+    var picture := _image(booth, portrait_path, Rect2(10, 8, 122, 157))
+    if picture.texture == null:
+        picture.texture = _texture(DESK_ART + "captain_generic.png")
+    if picture.texture == null:
+        var bust := CaptainBust.new()
+        bust.position = Vector2(10, 29)
+        bust.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        booth.add_child(bust)
+    var tail := Polygon2D.new()
+    tail.polygon = PackedVector2Array([Vector2(144, 70), Vector2(127, 85), Vector2(144, 87)])
+    tail.color = PAPER
+    booth.add_child(tail)
+    var bubble := _panel(booth, Rect2(144, 10, 242, 125), PAPER)
+    bubble.name = "CaptainSpeechBubble"
+    _text(bubble, desk_speaker if not desk_speaker.is_empty() else "船長", Rect2(10, 3, 222, 23), 14, BROWN)
+    _reading(bubble, desk_dialogue if not desk_dialogue.is_empty() else "大人，這是本船的貨單。", Rect2(10, 31, 222, 88), BROWN, 16)
+    var counter := _panel(booth, Rect2(0, 142, 399, 45), Color("#583c2b"))
+    _desk_tool(counter, "聽取船長陳述", Rect2(10, 3, 379, 38), hear_captain, _source_cost("captain", CAPTAIN_MINUTES))
+
+    var declared: Dictionary = inspection["evidence"][0]
+    var paper := _button(surface, "", Rect2(318, 351, 399, 170), show_evidence.bind(0, true))
+    _style_paper_button(paper)
+    paper.accessibility_name = "查閱完整貨單"
+    var cost := _source_cost("0", DOCUMENT_MINUTES)
+    paper.tooltip_text = "查閱完整貨單" if cost == 0 else "查閱完整貨單 ＋%d 分鐘" % cost
+    var scroll := _image(paper, DESK_ART + "manifest_scroll.png", Rect2(7, 11, 120, 145))
+    if scroll.texture == null:
+        var sheet := _panel(paper, Rect2(29, 26, 75, 113), Color("#fff0cd"))
+        sheet.rotation = -0.1
+        sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        for row in 4:
+            var rule := _panel(sheet, Rect2(11, 24 + 13 * row, 53, 1), BROWN)
+            rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _text(paper, "申報貨單", Rect2(132, 9, 252, 27), 15, BROWN)
+    _text(paper, declared["title"], Rect2(132, 33, 252, 42), 22, BROWN)
+    var ship := day.pending_case
+    var cargo := "申報貨物：%s" % ship.get("declared_cargo", ship["cargo"])
+    _text(paper, cargo, Rect2(132, 77, 252, 35), 16, BROWN)
     if inspection["id"] in SAMPLED_CARGO:
-        _text(paper, "驗貨桌只列出抽驗包件。", Rect2(inset, 187, 379 - inset, 31), 15, BROWN)
+        _text(paper, "驗貨桌只列出抽驗包件。", Rect2(132, 110, 252, 26), 14, BROWN)
     elif inspection["id"] == "case_003":
-        _text(paper, "七籃分作兩組查驗。", Rect2(inset, 187, 379 - inset, 31), 15, BROWN)
-    _desk_tool(paper, "聽取船長陳述", Rect2(20, 226, 359, 32), hear_captain, _source_cost("captain", CAPTAIN_MINUTES))
-    _desk_tool(paper, "查閱完整貨單", Rect2(20, 266, 359, 35), show_evidence.bind(0, true), _source_cost("0", DOCUMENT_MINUTES))
+        _text(paper, "七籃分作兩組查驗。", Rect2(132, 110, 252, 26), 14, BROWN)
+    _text(paper, paper.tooltip_text, Rect2(132, 136, 252, 27), 15, BROWN)
 
 
 func _findings(inspection: Dictionary) -> void:
@@ -821,6 +896,10 @@ func _findings(inspection: Dictionary) -> void:
         return
     if evidence_index == 3:
         _crate_findings(panel, inspection)
+        return
+    if evidence_index == 2:
+        _text(panel, "船員證詞", Rect2(18, 12, 476, 50), 22, BROWN)
+        _text(panel, "請聽取櫃臺前的船員陳述。", Rect2(18, 74, 476, 42), 18, BROWN)
         return
     var evidence: Dictionary = inspection["evidence"][evidence_index]
     _text(panel, evidence["title"], Rect2(18, 12, 476, 50), 22, BROWN)
@@ -841,13 +920,22 @@ func _findings(inspection: Dictionary) -> void:
 
 
 func _crate_findings(panel: Control, inspection: Dictionary) -> void:
-    if day.is_rice_spot_check(day.pending_case):
-        var sack: Dictionary = inspection["sacks"][selected_crate]
-        _text(panel, sack["label"], Rect2(18, 12, 476, 50), 22, BROWN)
-        _reading(panel, sack["finding"], Rect2(18, 74, 476, 227), BROWN, 18)
-        return
+    var title := _package_title(inspection, selected_crate)
+    var body := _package_finding(inspection, selected_crate)
+    _text(panel, title, Rect2(18, 12, 476, 50), 22, BROWN)
+    var has_art := _package_plate(panel, inspection, selected_crate, Rect2(17, 65, 478, 135))
+    _reading(panel, body, Rect2(18, 205 if has_art else 74, 476, 96 if has_art else 227), BROWN, 18)
+    _button(panel, "查看完整證據", Rect2(18, 312, 476, 34), _show_package_detail.bind(inspection, selected_crate))
+
+
+func _package_title(inspection: Dictionary, index: int) -> String:
+    return inspection["sacks"][index]["label"] if inspection.has("sacks") else CRATE_NAMES[inspection["id"]][index]
+
+
+func _package_finding(inspection: Dictionary, index: int) -> String:
+    if inspection.has("sacks"):
+        return inspection["sacks"][index]["finding"]
     var case_id: String = inspection["id"]
-    var title: String = CRATE_NAMES[case_id][selected_crate]
     var evidence: Dictionary = inspection["evidence"][3]
     var findings := str(evidence["text"]).split("\n\n", false)
     match case_id:
@@ -859,22 +947,26 @@ func _crate_findings(panel: Control, inspection: Dictionary) -> void:
             var weighing := findings[1].split("，", false, 1)
             findings[1] = "搬運工" + weighing[0] + "。"
             if _all_packages_open(case_id):
-                findings[selected_crate] += "\n\n全批錫錠：" + weighing[1]
+                findings[index] += "\n\n全批錫錠：" + weighing[1]
         "case_004":
             findings[2] += "\n\n" + findings[3]
-    var body := findings[selected_crate]
-    _text(panel, title, Rect2(18, 12, 476, 50), 22, BROWN)
-    var has_art := case_id == "case_001" and selected_crate < 2 and ResourceLoader.exists(evidence["image"], "Texture2D")
-    if has_art:
-        var picture := _image(panel, evidence["image"], Rect2(17, 65, 478, 135))
+    return findings[index]
+
+
+func _package_plate(panel: Control, inspection: Dictionary, index: int, rect: Rect2) -> bool:
+    if inspection["id"] != "case_001" or index >= 2:
+        return false
+    var evidence: Dictionary = inspection["evidence"][3]
+    if _has_evidence_art(evidence):
+        var picture := _image(panel, evidence["image"], rect)
         var crop := AtlasTexture.new()
         crop.atlas = picture.texture
         var half_width := picture.texture.get_width() / 2.0
-        crop.region = Rect2(selected_crate * half_width, 0, half_width, picture.texture.get_height())
+        crop.region = Rect2(index * half_width, 0, half_width, picture.texture.get_height())
         crop.filter_clip = true
         picture.texture = crop
-    _reading(panel, body, Rect2(18, 205 if has_art else 74, 476, 96 if has_art else 227), BROWN, 18)
-    _button(panel, "查看完整證據", Rect2(18, 312, 476, 34), show_detail.bind(title, body))
+        return true
+    return false
 
 
 func open_crate(index: int) -> void:
@@ -885,14 +977,18 @@ func open_crate(index: int) -> void:
     var count: int = inspection["sacks"].size() if rice_spot_check else CRATE_NAMES[inspection["id"]].size()
     if index < 0 or index >= count:
         return
-    if not opened_crates.has(index):
-        if rice_spot_check:
-            day.open_rice_sack(index)
-        else:
-            day.spend_inspection_time(int(inspection["minutes_per_package"]))
-        if day.pending_case.is_empty():
-            _inspection_missed_tide()
-            return
+    if opened_crates.has(index):
+        selected_crate = index
+        evidence_index = 3
+        _show_package_detail(inspection, index)
+        return
+    if rice_spot_check:
+        day.open_rice_sack(index)
+    else:
+        day.spend_inspection_time(int(inspection["minutes_per_package"]))
+    if day.pending_case.is_empty():
+        _inspection_missed_tide()
+        return
     opened_crates[index] = true
     match inspection["id"]:
         "day_1_rice":
@@ -957,7 +1053,13 @@ func hear_captain() -> void:
     if _examine_source("captain", CAPTAIN_MINUTES):
         manual_topics["testimony"] = true
         var inspection := day.inspection_for(day.pending_case)
-        show_detail(inspection["title"], inspection["subtitle"])
+        desk_speaker = "船長"
+        desk_dialogue = "大人，本船的貨物均列在貨單上，請查閱。"
+        if inspection["id"] in ["day_1_rice", "day_1_pepper"]:
+            desk_dialogue = inspection["subtitle"]
+        elif inspection["id"] == "case_001":
+            desk_dialogue = short_copy.get("cases", {}).get(inspection["id"], {}).get("line", desk_dialogue)
+        render()
 
 
 func show_evidence(index: int, full := false) -> void:
@@ -984,7 +1086,10 @@ func show_evidence(index: int, full := false) -> void:
         2:
             viewed["testimony"] = true
             manual_topics["testimony"] = true
-    if full:
+            desk_speaker = "船員"
+            var preview := _short_evidence(inspection, evidence)
+            desk_dialogue = evidence["text"] if full or preview.is_empty() else preview
+    if full and index != 2:
         show_detail(evidence["title"], evidence["text"])
     else:
         render()
@@ -996,9 +1101,18 @@ func _evidence_turn(direction: int) -> void:
 
 
 func show_detail(title: String, body: String, close_caption := "返回驗貨桌") -> void:
+    _open_detail(title, body, close_caption, -1)
+
+
+func _show_package_detail(inspection: Dictionary, index: int) -> void:
+    _open_detail(_package_title(inspection, index), _package_finding(inspection, index), "返回驗貨桌", index)
+
+
+func _open_detail(title: String, body: String, close_caption: String, package: int) -> void:
     detail_title = title
     detail_text = body
     detail_close_caption = close_caption
+    detail_package = package
     detail_open = true
     render()
 
@@ -1007,12 +1121,42 @@ func _detail() -> void:
     _disable_background_controls()
     var panel := _modal(Rect2(230, 145, 820, 510), PAPER)
     _text(panel, detail_title, Rect2(26, 18, 768, 56), 26, BROWN)
-    _reading(panel, detail_text, Rect2(26, 87, 768, 330), BROWN, 21)
+    if detail_package >= 0:
+        var inspection := day.inspection_for(day.pending_case)
+        _detail_plate(panel, inspection, detail_package)
+        _reading(panel, detail_text, Rect2(26, 353, 768, 82), BROWN, 18)
+    else:
+        _reading(panel, detail_text, Rect2(26, 87, 768, 330), BROWN, 21)
     var close := _button(panel, detail_close_caption, Rect2(255, 446, 310, 43), func() -> void:
         detail_open = false
         render()
     )
     close.grab_focus()
+
+
+func _detail_plate(panel: Control, inspection: Dictionary, index: int) -> void:
+    var area := Rect2(154, 76, 512, 256)
+    if inspection.has("sacks"):
+        var wet: bool = inspection["sacks"][index].get("wet", false)
+        var path := DESK_ART + ("rice_detail_wet.png" if wet else "rice_detail_dry.png")
+        var plate := _image(panel, path, area)
+        if plate.texture == null:
+            var illustration := RiceCloseup.new()
+            illustration.name = "RiceCloseup"
+            illustration.wet = wet
+            illustration.position = area.position
+            illustration.scale = area.size / Vector2(640, 320)
+            illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            panel.add_child(illustration)
+    elif not _package_plate(panel, inspection, index, area):
+        var well := _panel(panel, area, Color("#664b38"))
+        var pepper: bool = inspection["id"] == "day_1_pepper"
+        var cargo = SackPicture.new() if pepper else CratePicture.new()
+        cargo.opened = true
+        cargo.position = Vector2(175, 23) if pepper else Vector2(120, 0)
+        cargo.scale = Vector2(4, 4)
+        cargo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        well.add_child(cargo)
 
 
 func _disable_background_controls() -> void:
@@ -1393,8 +1537,7 @@ func _style_paper_button(button: Button) -> void:
 
 func _image(parent: Node, path: String, rect: Rect2) -> TextureRect:
     var picture := TextureRect.new()
-    if not path.is_empty() and ResourceLoader.exists(path, "Texture2D"):
-        picture.texture = load(path)
+    picture.texture = _texture(path)
     picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     picture.position = rect.position
@@ -1402,6 +1545,10 @@ func _image(parent: Node, path: String, rect: Rect2) -> TextureRect:
     picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
     parent.add_child(picture)
     return picture
+
+
+func _texture(path: String) -> Texture2D:
+    return load(path) if not path.is_empty() and ResourceLoader.exists(path, "Texture2D") else null
 
 
 func _style(fill: Color, border: Color, width: int) -> StyleBoxFlat:

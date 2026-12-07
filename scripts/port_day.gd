@@ -20,6 +20,7 @@ const WATCH_OPENING_STOCK := 12
 const WATCH_ON_TIME := 1
 const WATCH_CORRECT_STAMP := 1
 const WATCH_CAUGHT_CARGO := 2
+const WATCH_MINOR_CARGO := 1
 const WATCH_BAD_CARGO := 3
 const WATCH_WRONG_STAMP := 2
 const JAVANESE_RICE_FINE_GRUDGE := "javanese_rice_fine_grudge"
@@ -212,7 +213,7 @@ func berth(ship_id: String, inspect: bool, berth_slot := -1) -> void:
     _berth_ship(ship_id, inspect, 0, berth_slot)
 
 
-## Berths a ship without deciding yet: a case ship stays open for inspection until the clock moves.
+## Berths a ship without deciding its ruling.
 func dock(ship_id: String, berth_slot := -1) -> void:
     _berth_ship(ship_id, false, 0, berth_slot, true)
 
@@ -324,13 +325,20 @@ func inspection_would_miss_tide(minutes: int) -> bool:
     return not pending_case.is_empty() and minute_of_day + minutes >= _trade_deadline(pending_case)
 
 
+func latest_unloading_start(ship: Dictionary) -> int:
+    return _trade_deadline(ship) - int(ship["remaining"])
+
+
+func awaits_watch_ruling(ship: Dictionary) -> bool:
+    return _watch_active() and (ship == pending_case or ship.get("inspection_open", false))
+
+
 func _rule_rice(ruling_id: String, cited_sack: int) -> void:
     var ship := pending_case
     var inspection := inspection_for(ship)
     var sacks: Array = inspection["sacks"]
     var opened: Dictionary = ship.get("opened_sacks", {})
     var supported: bool = opened.has(cited_sack) and sacks[cited_sack].get("wet", false)
-    var unloaded: bool = ship["remaining"] == 0
     pending_case = {}
     flags[ship["inspection_case"] + "_inspected"] = true
     var outcome := "clear"
@@ -339,7 +347,7 @@ func _rule_rice(ruling_id: String, cited_sack: int) -> void:
         watch_score += WATCH_CORRECT_STAMP + WATCH_CAUGHT_CARGO
         ship["sorted_rice"] = true
         ship["duty_reduction"] = int(inspection["duty_reduction"])
-        var sorting := "受潮的米袋已剔除，乾米已入庫，只就乾米收稅。" if unloaded else "濕米不入庫；卸妥後，只就乾米收稅。"
+        var sorting := "濕米不入庫；卸妥後，只就乾米收稅。"
         if ruling_id == "major_fraud":
             ship["extra_duty"] = int(inspection["wet_rice_fine"])
             flags[JAVANESE_RICE_FINE_GRUDGE] = true
@@ -353,12 +361,11 @@ func _rule_rice(ruling_id: String, cited_sack: int) -> void:
         _lose(ship, "Cargo held")
         ruling_note = "同僚：米袋受潮不足以扣留整艘船。船隻未能交易，港口未能收稅，盡忠職守已扣減。"
     elif ruling_id == "clear":
-        ruling_note = "同僚：米貨已卸妥，已按貨單放行並收稅。" if unloaded else "同僚：已按貨單放行；卸貨完成後會向您報告。"
+        ruling_note = "同僚：已按貨單放行；卸貨完成後會向您報告。"
     else:
-        ruling_note = "同僚：引用的證據未能支持這項裁決。米貨已卸妥，仍按貨單放行並收稅。" if unloaded else "同僚：引用的證據未能支持這項裁決，仍按貨單卸貨。"
+        ruling_note = "同僚：引用的證據未能支持這項裁決，仍按貨單卸貨。"
     _record_ruling(ship, outcome)
     _log(ruling_note)
-    _complete_watch_trade_if_ready(ship)
 
 
 func rule(ruling_id: String, reason_id: String) -> void:
@@ -448,7 +455,6 @@ func _resolve_ruling(ruling_id: String, evidence_matches: bool, method_id: Strin
     if not supported:
         ruling_note += "\n\n" + _ruling_feedback(inspection, ruling_matches, evidence_matches, method_id)
     _log(ruling_note)
-    _complete_watch_trade_if_ready(ship)
 
 
 func _record_ruling(ship: Dictionary, ruling_id: String) -> void:
@@ -880,11 +886,9 @@ func _advance_clock(minutes: int) -> void:
                     berths.remove_at(i)
                 continue
             var deadline_reached := minute_of_day >= _trade_deadline(ship)
-            if ship["remaining"] > 0 and (_watch_active() or ship != pending_case):
+            var awaits_ruling := awaits_watch_ruling(ship)
+            if ship["remaining"] > 0 and not awaits_ruling and ship != pending_case:
                 ship["remaining"] -= 1
-            if _watch_active() and deadline_reached and ship["remaining"] == 0 and ship.get("inspection_open", false):
-                _clear_on_declaration(ship)
-            var awaits_ruling: bool = _watch_active() and (ship == pending_case or ship.get("inspection_open", false))
             if ship["remaining"] == 0 and not awaits_ruling:
                 _complete_trade(ship)
             elif deadline_reached:
@@ -920,11 +924,6 @@ func _advance_clock(minutes: int) -> void:
         watch_departure_report = missed_inspection_report
 
 
-func _complete_watch_trade_if_ready(ship: Dictionary) -> void:
-    if _watch_active() and ship["remaining"] == 0 and not ship.get("held_at_berth", false) and berths.has(ship):
-        _complete_trade(ship)
-
-
 func _complete_trade(ship: Dictionary) -> void:
     berths.erase(ship)
     completed += 1
@@ -956,15 +955,18 @@ func _watch_unloaded(ship: Dictionary) -> void:
                 watch_rice_report += RICE_FINE_REACTION
         else:
             watch_stock -= wet
-            watch_score -= WATCH_BAD_CARGO
+            watch_score -= WATCH_MINOR_CARGO
             watch_rice_report = "大人，卸貨時發現%d袋濕米！市集須從存糧補足，值勤得分已扣減。" % wet
         _log(watch_rice_report)
     else:
         rice += int(ship["rice"])
         var truth: Dictionary = inspection.get("hidden_truth", {})
         var required: String = truth.get("ruling_id", "clear")
-        if required in ["major_fraud", "hold"] and ship.get("watch_ruling", "clear") != required:
-            watch_score -= WATCH_BAD_CARGO
+        if ship.get("watch_ruling", "clear") != required:
+            if required == "minor_fault":
+                watch_score -= WATCH_MINOR_CARGO
+            elif required in ["major_fraud", "hold"]:
+                watch_score -= WATCH_BAD_CARGO
 
 
 func _arrivals() -> void:
@@ -1003,7 +1005,7 @@ func _lose(ship: Dictionary, reason: String, requested := false) -> void:
                 "Wrongful fine":
                     watch_departure_report = "%s因不滿罰款而離港，未能收稅。" % ship_name
                 _:
-                    if pending_case == ship:
+                    if awaits_watch_ruling(ship):
                         watch_departure_report = "%s未能及時蓋印，已隨潮離港。未能收稅，盡忠職守減兩分。" % ship_name
                     else:
                         watch_departure_report = "%s未能及時卸妥，已隨潮離港，未能收稅。" % ship_name
