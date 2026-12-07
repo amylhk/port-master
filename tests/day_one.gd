@@ -231,7 +231,7 @@ func _run() -> void:
     await _berthed_hull_routing()
     await _expired_rice_reminder()
     await _manual_across_cases()
-    await _rice_sack_exteriors()
+    await _rice_sack_stains()
     await _rice_spot_check()
     await _duty_score()
     await _closing_help_focus()
@@ -299,10 +299,8 @@ func _rice_spot_check() -> void:
         _expect(button != null and not button.disabled, "every declared sack is pickable")
     var closed_paint := _sack_paint(game, "開封一號袋")
     _expect(closed_paint != null and closed_paint.resource_path == "res://assets/art/inspection/rice_sack_closed.png", "closed sacks use the imported painting")
-    for sack in sacks:
-        var caption: String = "開封" + sack["label"]
-        var button := _accessible_button(game, caption)
-        _expect(button != null and _sack_paint(game, caption) == closed_paint and not button.get_child(0).get("exterior_stain"), "every closed sack looks the same in the grid")
+    var stained_paint := _sack_paint(game, "開封二號袋")
+    _expect(_disabled_button(game, "貨物") and game.day.minute_of_day == 540, "visible stains do not uncover a citation or advance time")
     _press_accessible(game, "開封一號袋")
     _expect(game.day.minute_of_day == 545 and game.day.pending_case["remaining"] == 60 and game.viewed.has("contents") and _text_shown(game, "粒粒分明"), "one clean sack costs five minutes, does not unload, and can already be cited")
     _expect(_label_exists(game, "尚未卸貨 · 卸貨需 60 分鐘") and _label_exists(game, "最遲 09:15 蓋印才及時卸妥"), "unloading status and deadline stay unchanged while inspecting")
@@ -312,10 +310,10 @@ func _rice_spot_check() -> void:
     _check_manual_diagram(game, game.manual_pages()[game.manual_page])
     _press_text(game, "合上手冊")
     var open_paint := _sack_paint(game, "查看一號袋")
-    _expect(open_paint != null and open_paint.resource_path == "res://assets/art/inspection/rice_sack_open.png" and _sack_paint(game, "開封二號袋") == closed_paint, "only the opened sack switches paintings")
+    _expect(open_paint != null and open_paint.resource_path == "res://assets/art/inspection/rice_sack_open.png" and _sack_paint(game, "開封二號袋") == stained_paint, "only the opened sack switches paintings")
     game.rice_sack_paint.erase(true)
     game.render()
-    _expect(_accessible_button(game, "查看一號袋") != null and _sack_paint(game, "查看一號袋") == null and _sack_paint(game, "開封二號袋") == closed_paint, "a missing opened painting falls back without affecting the closed sacks")
+    _expect(_accessible_button(game, "查看一號袋") != null and _sack_paint(game, "查看一號袋") == null and _sack_paint(game, "開封二號袋") == stained_paint, "a missing opened painting falls back without affecting the closed sacks")
     game.rice_sack_paint[true] = open_paint
     _press_accessible(game, "盡忠職守說明")
     _expect(game.detail_open and not game.detail_text.contains("濕米") and game.stamp.is_empty(), "duty help does not hint at the desk's ruling")
@@ -391,36 +389,43 @@ func _rice_spot_check() -> void:
     await process_frame
 
 
-func _rice_sack_exteriors() -> void:
+func _rice_sack_stains() -> void:
     var game = DayOne.instantiate()
     root.add_child(game)
     game.request_berth("rice", 0)
     game.inspect_berth(0)
     await process_frame
-    for example in [["一號袋", "dry", false, 541], ["二號袋", "wet", true, 542], ["二號袋", "wet", true, 542], ["四號袋", "wet", true, 543]]:
-        var button := _accessible_button(game, "開封" + example[0])
-        var press := InputEventMouseButton.new()
-        press.position = button.get_global_rect().get_center()
-        press.button_index = MOUSE_BUTTON_RIGHT
-        press.pressed = true
-        root.push_input(press)
-        await process_frame
-        press.pressed = false
-        root.push_input(press)
-        var path := "res://assets/art/inspection/rice_sack_exterior_%s.png" % example[1]
-        var fallback := game.find_child("SackExteriorFallback", true, false)
-        var correct_plate: bool = _has_painting(game, path, Vector2(320, 320)) if ResourceLoader.exists(path, "Texture2D") else fallback != null and fallback.get("exterior_stain") == example[2]
-        _expect(game.detail_open and game.detail_exterior and correct_plate and game.day.minute_of_day == example[3], "right-click shows the matching exterior; the first look costs one minute and a repeat is free")
-        _press_text(game, "返回驗貨桌")
-        _expect(game.opened_crates.is_empty() and _disabled_button(game, "貨物"), "looking at the outside never opens the sack or unlocks a citation")
-        await process_frame
+    var sacks: Array = game.day.inspection_for(game.day.pending_case)["sacks"]
+    var stained_path := "res://assets/art/inspection/rice_sack_closed_wet.png"
+    var paint: Texture2D = load(stained_path) if ResourceLoader.exists(stained_path, "Texture2D") else null
+    var stained_dry := 0
+    for sack: Dictionary in sacks:
+        var stained: bool = sack.get("wet", false) or sack.get("stained", false)
+        if stained and not sack.get("wet", false):
+            stained_dry += 1
+        var caption: String = "開封" + sack["label"]
+        var button := _accessible_button(game, caption)
+        var expected: Texture2D = paint if stained else game.rice_sack_paint.get(false)
+        _expect(button != null and _sack_paint(game, caption) == expected and button.get_child(0).get("exterior_stain") == (stained and paint == null), "wet and harmless-stained sacks use the same grid clue")
+    _expect(stained_dry == 3, "three stained sacks contain dry rice")
+    var decoy := _accessible_button(game, "開封四號袋")
+    var press := InputEventMouseButton.new()
+    press.position = decoy.get_global_rect().get_center()
+    press.button_index = MOUSE_BUTTON_RIGHT
+    press.pressed = true
+    root.push_input(press)
+    await process_frame
+    press.pressed = false
+    root.push_input(press)
+    await process_frame
+    _expect(not game.detail_open and game.day.minute_of_day == 540 and game.opened_crates.is_empty() and _disabled_button(game, "貨物"), "right-click exposes nothing, costs no time and unlocks no citation")
     _press_accessible(game, "開封四號袋")
-    _expect(game.day.minute_of_day == 548 and not _disabled_button(game, "貨物") and _text_shown(game, "米粒仍然乾爽"), "opening a stained dry sack still costs five minutes, allows citation and reveals dry rice")
+    _expect(game.day.minute_of_day == 545 and not _disabled_button(game, "貨物") and _text_shown(game, "米粒仍然乾爽"), "opening a stained dry sack costs five minutes, allows citation and reveals dry rice")
     _press_accessible(game, "查看四號袋")
     var dry_path := "res://assets/art/inspection/rice_detail_dry.png"
     var dry_fallback := game.find_child("RiceCloseup", true, false)
     var dry_plate: bool = _has_painting(game, dry_path, Vector2(640, 320)) if ResourceLoader.exists(dry_path, "Texture2D") else dry_fallback != null and not dry_fallback.get("wet")
-    _expect(game.detail_open and not game.detail_exterior and dry_plate, "the stained exterior does not change the opened dry-rice close-up")
+    _expect(game.detail_open and dry_plate, "the stained exterior does not change the opened dry-rice close-up")
     game.queue_free()
     await process_frame
 
