@@ -217,6 +217,7 @@ func _run() -> void:
     await _cargo_manual_topics()
     await _wrong_rulings()
     await _harbour_status_routing()
+    await _harbour_clock_steps()
     await _berthed_hull_routing()
     await _expired_rice_reminder()
     await _manual_across_cases()
@@ -698,6 +699,31 @@ func _disabled_button(node: Node, caption: String) -> bool:
             return button.disabled
     _expect(false, "button %s exists" % caption)
     return false
+
+
+func _harbour_clock_steps() -> void:
+    var game = DayOne.instantiate()
+    root.add_child(game)
+    game.assign_berth("rice", 0, false)
+    _expect(not _disabled_button(game, "推進一分鐘") and not _disabled_button(game, "推進五分鐘"), "both smaller clock steps are available in the harbour")
+    _press_text(game, "推進一分鐘")
+    _expect(game.day.minute_of_day == 541 and game.day.ship_at_berth(0)["remaining"] == 59, "the one-minute button advances the clock and unloading by exactly one minute")
+    _press_text(game, "港務記事")
+    for caption in ["推進一分鐘", "推進五分鐘", "推進十五分鐘"]:
+        _expect(_disabled_button(game, caption), "%s is disabled while the notes are open" % caption)
+        _press_text(game, caption)
+    _expect(game.day.minute_of_day == 541, "advance callbacks cannot tick the harbour while a modal is open")
+    _press_text(game, "返回港口")
+    game.advance(57)
+    _expect(game.day.minute_of_day == 598 and game.day.completed == 0, "the rice ship has two minutes of unloading left")
+    _press_text(game, "推進五分鐘")
+    _expect(game.day.minute_of_day == 603 and game.day.completed == 1 and game.day.ship_at_berth(0).is_empty(), "the five-minute button advances exactly five minutes and resolves unloading within the step")
+    _expect(_label_containing(game, "貨物已卸妥，可以安排下一艘船靠泊"), "the small step reports unloading completion")
+    game.advance(9)
+    _press_text(game, "推進五分鐘")
+    _expect(game.day.minute_of_day == 617 and game._waiting_ship("pepper").is_empty() and game.day.flags.has("pepper_unhappy_departure"), "the five-minute button processes the pepper ship's 10:15 departure within the step")
+    game.queue_free()
+    await process_frame
 
 
 func _harbour_status_routing() -> void:
