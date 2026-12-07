@@ -328,7 +328,10 @@ func _harbour() -> void:
         notes_open = true
         render()
     )
-    _button(surface, "推進十五分鐘", Rect2(697, 672, 165, 38), advance.bind(15))
+    var clock_steps := [["推進一分鐘", 1], ["推進五分鐘", 5], ["推進十五分鐘", 15]]
+    for index in clock_steps.size():
+        var step: Array = clock_steps[index]
+        _button(surface, step[0], Rect2(345 + index * 176, 672, 165, 38), advance.bind(step[1])).disabled = not _can_advance_harbour()
     _button(surface, "下次港鐘  %s  >" % PortDay.clock(_next_bell_minute()), Rect2(878, 672, 244, 38), next_bell)
     _button(surface, "結束值勤", Rect2(1134, 672, 124, 38), close_watch).disabled = not day.all_ships_resolved()
     _panel(surface, Rect2(24, 611, 510, 33), PAPER).mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -635,8 +638,12 @@ func assign_berth(ship_id: String, slot: int, inspect: bool) -> void:
     render()
 
 
+func _can_advance_harbour() -> bool:
+    return not (feedback_open or manual_open or notes_open or detail_open) and day.pending_case.is_empty()
+
+
 func advance(minutes: int) -> void:
-    if feedback_open or manual_open or notes_open or detail_open or not day.pending_case.is_empty():
+    if not _can_advance_harbour():
         return
     var completed_before := day.completed
     teaching_topic = ""
