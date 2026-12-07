@@ -231,6 +231,7 @@ func _run() -> void:
     await _berthed_hull_routing()
     await _expired_rice_reminder()
     await _manual_across_cases()
+    await _rice_layout_seeds()
     await _rice_sack_stains()
     await _rice_spot_check()
     await _duty_score()
@@ -291,40 +292,46 @@ func _rice_spot_check() -> void:
     _expect(game.day.minute_of_day == 540 and game.stamp.is_empty(), "entering rice inspection is free and the chit is blank")
     _expect(_label_exists(game, "尚未卸貨 · 卸貨需 60 分鐘") and _label_exists(game, "最遲 09:15 蓋印才及時卸妥") and _label_exists(game, "離港潮 10:15"), "the desk separates the latest on-time stamp from the tide")
     _expect(not _label_containing(game, "初次翻閱") and game.manual_pages().size() == 1, "the manual has no time label and rice rules are not shown before opening a sack")
-    _expect(not _text_shown(game, "沾上水氣") and _accessible_button(game, "開封四號袋") != null, "closed sacks do not disclose their contents")
     var sacks: Array = game.day.inspection_for(game.day.pending_case)["sacks"]
+    var dry_index := _rice_sack_index(sacks)
+    var dry_label: String = sacks[dry_index]["label"]
+    var dry_finding: String = sacks[dry_index]["finding"]
+    var wet_index := _rice_sack_index(sacks, "wet")
+    var wet_label: String = sacks[wet_index]["label"]
+    var wet_finding: String = sacks[wet_index]["finding"]
+    _expect(not _text_shown(game, wet_finding) and _accessible_button(game, "開封四號袋") != null, "closed sacks do not disclose their contents")
     _expect(sacks.size() == 24 and sacks.filter(func(sack: Dictionary) -> bool: return sack.get("wet", false)).size() == 2, "all 24 sacks are defined, of which two are wet")
     for sack in sacks:
         var button := _accessible_button(game, "開封" + sack["label"])
         _expect(button != null and not button.disabled, "every declared sack is pickable")
-    var closed_paint := _sack_paint(game, "開封一號袋")
+    var closed_paint := _sack_paint(game, "開封" + dry_label)
     _expect(closed_paint != null and closed_paint.resource_path == "res://assets/art/inspection/rice_sack_closed.png", "closed sacks use the imported painting")
-    var stained_paint := _sack_paint(game, "開封二號袋")
+    var stained_paint := _sack_paint(game, "開封" + wet_label)
     _expect(_disabled_button(game, "貨物") and game.day.minute_of_day == 540, "visible stains do not uncover a citation or advance time")
-    _press_accessible(game, "開封一號袋")
-    _expect(game.day.minute_of_day == 545 and game.day.pending_case["remaining"] == 60 and game.viewed.has("contents") and _text_shown(game, "粒粒分明"), "one clean sack costs five minutes, does not unload, and can already be cited")
+    _press_accessible(game, "開封" + dry_label)
+    _expect(game.day.minute_of_day == 545 and game.day.pending_case["remaining"] == 60 and game.viewed.has("contents") and _text_shown(game, dry_finding), "one clean sack costs five minutes, does not unload, and can already be cited")
     _expect(_label_exists(game, "尚未卸貨 · 卸貨需 60 分鐘") and _label_exists(game, "最遲 09:15 蓋印才及時卸妥"), "unloading status and deadline stay unchanged while inspecting")
     game.open_manual()
     _expect(_button_exists(game, "糧貨抽驗") and not _button_exists(game, "封印與重封"), "the first sack unlocks the rice page, not the seal rules")
     _press_text(game, "糧貨抽驗")
     _check_manual_diagram(game, game.manual_pages()[game.manual_page])
     _press_text(game, "合上手冊")
-    var open_paint := _sack_paint(game, "查看一號袋")
-    _expect(open_paint != null and open_paint.resource_path == "res://assets/art/inspection/rice_sack_open.png" and _sack_paint(game, "開封二號袋") == stained_paint, "only the opened sack switches paintings")
+    var open_paint := _sack_paint(game, "查看" + dry_label)
+    _expect(open_paint != null and open_paint.resource_path == "res://assets/art/inspection/rice_sack_open.png" and _sack_paint(game, "開封" + wet_label) == stained_paint, "only the opened sack switches paintings")
     game.rice_sack_paint.erase(true)
     game.render()
-    _expect(_accessible_button(game, "查看一號袋") != null and _sack_paint(game, "查看一號袋") == null and _sack_paint(game, "開封二號袋") == stained_paint, "a missing opened painting falls back without affecting the closed sacks")
+    _expect(_accessible_button(game, "查看" + dry_label) != null and _sack_paint(game, "查看" + dry_label) == null and _sack_paint(game, "開封" + wet_label) == stained_paint, "a missing opened painting falls back without affecting the closed sacks")
     game.rice_sack_paint[true] = open_paint
     _press_accessible(game, "盡忠職守說明")
     _expect(game.detail_open and not game.detail_text.contains("濕米") and game.stamp.is_empty(), "duty help does not hint at the desk's ruling")
     _press_text(game, "關閉說明")
     _expect(not game.detail_open and game.day.pending_case.get("id") == "rice" and game.day.minute_of_day == 545, "closing duty help returns to the same inspection")
-    _press_accessible(game, "查看一號袋")
-    _expect(game.detail_open and game.detail_package == 0 and game.day.minute_of_day == 545 and not _text_shown(game, "沾上水氣"), "revisiting the sack opens a free close-up and does not reveal other sacks")
+    _press_accessible(game, "查看" + dry_label)
+    _expect(game.detail_open and game.detail_package == dry_index and game.day.minute_of_day == 545 and not _text_shown(game, wet_finding), "revisiting the sack opens a free close-up and does not reveal other sacks")
     _press_text(game, "返回驗貨桌")
-    _press_accessible(game, "開封二號袋")
-    _expect(game.day.minute_of_day == 550 and _text_shown(game, "沾上水氣"), "only the newly opened wet sack reveals its condition")
-    _press_accessible(game, "查看二號袋")
+    _press_accessible(game, "開封" + wet_label)
+    _expect(game.day.minute_of_day == 550 and _text_shown(game, wet_finding), "only the newly opened wet sack reveals its condition")
+    _press_accessible(game, "查看" + wet_label)
     var wet_detail := game.find_child("RiceCloseup", true, false)
     var painted_detail: bool = game.find_children("*", "TextureRect", true, false).any(
         func(picture: TextureRect) -> bool: return picture.texture != null and picture.texture.resource_path.ends_with("rice_detail_wet.png")
@@ -354,7 +361,7 @@ func _rice_spot_check() -> void:
     _expect(_label_containing(game, "22袋乾米已入庫") and _label_exists(game, "存糧  34 袋"), "the colleague and HUD update on the same bell")
     game.restart()
     game.assign_berth("rice", 0, true)
-    game.open_crate(1)
+    game.open_crate(_rice_sack_index(game.day.inspection_for(game.day.pending_case)["sacks"], "wet"))
     game.manual_seen = true
     game.choose_method("contents")
     game.choose_stamp("minor_fault")
@@ -365,7 +372,7 @@ func _rice_spot_check() -> void:
     _expect(game.day.duty == 6 and game.day.watch_stock == 34 and game.day.watch_score == 4 and not _label_containing(game, "爪哇商人好不滿"), "correction admits only sound rice and taxes it without a fine")
     game.restart()
     game.assign_berth("rice", 0, true)
-    game.open_crate(1)
+    game.open_crate(_rice_sack_index(game.day.inspection_for(game.day.pending_case)["sacks"], "wet"))
     game.manual_seen = true
     game.choose_method("contents")
     game.choose_stamp("hold")
@@ -389,6 +396,62 @@ func _rice_spot_check() -> void:
     await process_frame
 
 
+func _rice_layout_seeds() -> void:
+    var game = DayOne.instantiate()
+    root.add_child(game)
+    var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/inspections/day_1_rice.json"))
+    var authored_sacks: Array = authored["sacks"]
+    var authored_conditions := _rice_sack_condition_counts(authored_sacks)
+    var layouts := {}
+    var wet_positions := {}
+    var decoy_positions := {}
+    for layout_seed in [1337, 39, 890, 777, 1337]:
+        game.day.rice_layout_rng.seed = layout_seed
+        game.restart()
+        var sacks: Array = game.day.inspections["day_1_rice"]["sacks"]
+        var wet: Array[int] = []
+        var decoys: Array[int] = []
+        for index in sacks.size():
+            var sack: Dictionary = sacks[index]
+            var is_wet: bool = sack.get("wet", false)
+            var is_decoy: bool = sack.get("stained", false)
+            _expect(not (is_wet and is_decoy), "wet sacks never overlap decoys")
+            _expect(sack["label"] == authored_sacks[index]["label"], "numbered slots stay fixed")
+            if is_wet:
+                wet.append(index)
+            if is_decoy:
+                decoys.append(index)
+        _expect(sacks.size() == 24 and wet.size() == 2 and decoys.size() == 3, "each seed preserves all sacks, including two wet and three stained dry")
+        _expect(_rice_sack_condition_counts(sacks) == authored_conditions, "findings move with their sack conditions")
+        wet_positions[wet] = true
+        decoy_positions[decoys] = true
+        if layouts.has(layout_seed):
+            _expect(sacks == layouts[layout_seed], "setting the same seed reproduces the full sack layout after other replays")
+        layouts[layout_seed] = sacks
+    _expect(wet_positions.size() > 1 and decoy_positions.size() > 1, "wet and decoy positions vary across seeds")
+    game.restart()
+    _expect(game.day.inspections["day_1_rice"]["sacks"] != layouts[1337], "replaying without reseeding draws a fresh layout from the RNG")
+    game.queue_free()
+    await process_frame
+
+
+func _rice_sack_condition_counts(sacks: Array) -> Dictionary:
+    var counts := {}
+    for sack: Dictionary in sacks:
+        var condition := JSON.stringify([sack["finding"], sack.get("wet", false), sack.get("stained", false)])
+        counts[condition] = counts.get(condition, 0) + 1
+    return counts
+
+
+func _rice_sack_index(sacks: Array, clue := "") -> int:
+    for index in sacks.size():
+        var sack: Dictionary = sacks[index]
+        var matches: bool = sack.get(clue, false) if not clue.is_empty() else not (sack.get("wet", false) or sack.get("stained", false))
+        if matches:
+            return index
+    return -1
+
+
 func _rice_sack_stains() -> void:
     var game = DayOne.instantiate()
     root.add_child(game)
@@ -408,7 +471,9 @@ func _rice_sack_stains() -> void:
         var expected: Texture2D = paint if stained else game.rice_sack_paint.get(false)
         _expect(button != null and _sack_paint(game, caption) == expected and button.get_child(0).get("exterior_stain") == (stained and paint == null), "wet and harmless-stained sacks use the same grid clue")
     _expect(stained_dry == 3, "three stained sacks contain dry rice")
-    var decoy := _accessible_button(game, "開封四號袋")
+    var decoy_sack: Dictionary = sacks[_rice_sack_index(sacks, "stained")]
+    var decoy_label: String = decoy_sack["label"]
+    var decoy := _accessible_button(game, "開封" + decoy_label)
     var press := InputEventMouseButton.new()
     press.position = decoy.get_global_rect().get_center()
     press.button_index = MOUSE_BUTTON_RIGHT
@@ -419,9 +484,9 @@ func _rice_sack_stains() -> void:
     root.push_input(press)
     await process_frame
     _expect(not game.detail_open and game.day.minute_of_day == 540 and game.opened_crates.is_empty() and _disabled_button(game, "貨物"), "right-click exposes nothing, costs no time and unlocks no citation")
-    _press_accessible(game, "開封四號袋")
-    _expect(game.day.minute_of_day == 545 and not _disabled_button(game, "貨物") and _text_shown(game, "米粒仍然乾爽"), "opening a stained dry sack costs five minutes, allows citation and reveals dry rice")
-    _press_accessible(game, "查看四號袋")
+    _press_accessible(game, "開封" + decoy_label)
+    _expect(game.day.minute_of_day == 545 and not _disabled_button(game, "貨物") and _text_shown(game, decoy_sack["finding"]), "opening a stained dry sack costs five minutes, allows citation and reveals dry rice")
+    _press_accessible(game, "查看" + decoy_label)
     var dry_path := "res://assets/art/inspection/rice_detail_dry.png"
     var dry_fallback := game.find_child("RiceCloseup", true, false)
     var dry_plate: bool = _has_painting(game, dry_path, Vector2(640, 320)) if ResourceLoader.exists(dry_path, "Texture2D") else dry_fallback != null and not dry_fallback.get("wet")
@@ -687,18 +752,24 @@ func _citation_locks() -> void:
     _expect(game.day.watch_stock == 10 and game.day.watch_score == -1 and _label_exists(game, "盡忠職守  -1"), "blind rice clearance costs one point with no on-time bonus")
     game.restart()
     game.assign_berth("rice", 0, true)
-    game.open_crate(0)
+    var sacks: Array = game.day.inspection_for(game.day.pending_case)["sacks"]
+    var dry_index := _rice_sack_index(sacks, "stained")
+    var wet_index := _rice_sack_index(sacks, "wet")
+    game.open_crate(dry_index)
     game.choose_method("contents")
-    game.open_crate(1)
-    _expect(game.cited_sack == 0 and _text_shown(game, "已引用：一號袋") and _disabled_button(game, "貨單"), "an opened sack can be cited without unlocking an unopened source or moving the existing citation")
+    game.open_crate(wet_index)
+    _expect(game.cited_sack == dry_index and _text_shown(game, "已引用：" + sacks[dry_index]["label"]) and _disabled_button(game, "貨單"), "an opened sack can be cited without unlocking an unopened source or moving the existing citation")
     _press_text(game, "貨物")
-    _expect(game.method == "contents" and game.cited_sack == 1 and _text_shown(game, "已引用：二號袋"), "tapping cargo with a different opened sack in view replaces the citation")
+    _expect(game.method == "contents" and game.cited_sack == wet_index and _text_shown(game, "已引用：" + sacks[wet_index]["label"]), "tapping cargo with a different opened sack in view replaces the citation")
     _press_text(game, "貨物")
     _expect(game.method.is_empty() and game.cited_sack == -1 and not _text_shown(game, "已引用："), "tapping the cited sack again withdraws its citation")
-    game.open_crate(0)
+    game.open_crate(dry_index)
     _press_text(game, "返回驗貨桌")
     game.choose_method("contents")
-    game.day.rule_with_method("major_fraud", "contents", 3)
+    var unopened := 0
+    while unopened in [dry_index, wet_index]:
+        unopened += 1
+    game.day.rule_with_method("major_fraud", "contents", unopened)
     _expect(game.day.pending_case.get("id") == "rice", "the model rejects a citation to a still-closed sack")
     game.manual_seen = true
     game.choose_stamp("major_fraud")
