@@ -465,6 +465,7 @@ func _other_cases() -> void:
                 game._evidence_turn(1)
                 game._evidence_turn(-1)
             _expect(game.day.minute_of_day == source_start + 9, "%s charges two minutes each for documents and weighing, and five for crew questions" % example[0])
+            _check_full_testimony(game)
             _expect(game.opened_crates.is_empty() and not game.viewed.has("contents"), "%s starts with all packages closed" % example[0])
             var crate_start: int = game.day.minute_of_day
             if case_id == "case_003":
@@ -672,7 +673,9 @@ func _citation_locks() -> void:
     _press_text(game, "查看完整證據")
     _press_text(game, "返回驗貨桌")
     _expect(not _disabled_button(game, "封印") and _disabled_button(game, "證詞") and _disabled_button(game, "貨單"), "the full exterior reading preserves seal access without unlocking other sources")
+    _expect(_accessible_button(game, "聽取完整證詞") == null, "full testimony is not offered before questioning the crew")
     _press_text(game, "詢問船員")
+    _check_full_testimony(game)
     _press_text(game, "查閱完整貨單")
     _press_text(game, "返回驗貨桌")
     _expect(not _disabled_button(game, "證詞") and not _disabled_button(game, "貨單") and _disabled_button(game, "貨物"), "testimony and manifest unlock independently of cargo")
@@ -726,6 +729,18 @@ func _partial_cargo_citations() -> void:
             _expect(game.day.watch_score - score == (1 if supported else 0), "%s earns the correct-stamp point only when bundle 乙 was inspected" % example[2])
         game.queue_free()
         await process_frame
+
+
+func _check_full_testimony(game: Control) -> void:
+    var inspection: Dictionary = game.day.inspection_for(game.day.pending_case)
+    var evidence: Dictionary = inspection["evidence"][2]
+    var start: int = game.day.minute_of_day
+    _expect(game.desk_speaker == "船員" and game.desk_dialogue != evidence["text"], "questioning the crew first shows the short testimony")
+    _press_accessible(game, "聽取完整證詞")
+    var bubble := game.find_child("CaptainSpeechBubble", true, false)
+    _expect(not game.detail_open and bubble != null and _text_shown(bubble, evidence["text"]) and game.day.minute_of_day == start + 2, "the full authored testimony is available in the speech bubble at the document cost")
+    _press_accessible(game, "聽取完整證詞")
+    _expect(game.day.minute_of_day == start + 2, "rereading the full testimony is free")
 
 
 func _disabled_button(node: Node, caption: String) -> bool:

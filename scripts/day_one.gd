@@ -903,6 +903,8 @@ func _findings(inspection: Dictionary) -> void:
     if evidence_index == 2:
         _text(panel, "船員證詞", Rect2(18, 12, 476, 50), 22, BROWN)
         _text(panel, "請聽取櫃臺前的船員陳述。", Rect2(18, 74, 476, 42), 18, BROWN)
+        if not _short_evidence(inspection, inspection["evidence"][2]).is_empty():
+            _desk_tool(panel, "聽取完整證詞", Rect2(18, 312, 476, 34), show_evidence.bind(2, true), _source_cost(_source_key(2, true), DOCUMENT_MINUTES))
         return
     var evidence: Dictionary = inspection["evidence"][evidence_index]
     _text(panel, evidence["title"], Rect2(18, 12, 476, 50), 22, BROWN)
