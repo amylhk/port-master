@@ -649,6 +649,9 @@ func drop_block(ship_id: String, slot: int) -> String:
         return "請選擇其中一個泊位。"
     if not day.ship_at_berth(slot).is_empty():
         if day.berths.size() == PortDay.BERTH_CAPACITY:
+            for ship in day.awaiting_inspection():
+                if day.can_inspect_berthed(ship):
+                    return "兩個泊位均已佔用，請先查驗等候蓋印的船隻。"
             return FULL_BERTHS_HINT
         return "此泊位已有船隻，請使用另一泊位。"
     var ship := _waiting_ship(ship_id)

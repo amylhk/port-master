@@ -213,6 +213,13 @@ func _run() -> void:
     await _drag(_anchor_point(game, 2), _berth_point(game, 1))
     _expect(game.day.berths.size() == 2 and game.day.waiting.size() == 1, "a drop when both berths are full leaves the remaining ship waiting")
     _expect(game.notice == "兩個泊位均已佔用，請推進至下次港鐘。", "a full harbour points to the next bell rather than another berth")
+    game.restart()
+    game.request_berth("rice", 0)
+    game.request_berth("pepper", 1)
+    await process_frame
+    await _drag(_anchor_point(game, 2), _berth_point(game, 1))
+    _expect(game.day.minute_of_day == 540 and game.day.awaiting_inspection().size() == 2 and game._next_bell_minute() == 570 and game.day.latest_unloading_start(game.day.ship_at_berth(1)) == 555, "both opening ships need a stamp before the next harbour bell")
+    _expect(game.notice == "兩個泊位均已佔用，請先查驗等候蓋印的船隻。", "the full-berth drop refusal recommends inspection rather than passing the stamping cutoff")
     game.queue_free()
     await process_frame
     await _other_cases()
