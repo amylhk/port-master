@@ -86,6 +86,8 @@ var _offer_ship_departures := {}
 
 var _schedule: Array[Dictionary] = []
 var _day_one_watch := false
+var rice_layout_rng := RandomNumberGenerator.new()
+var _rice_sack_templates: Array = []
 var _opening_anchorage: Array[Dictionary] = []
 var _opening_supply := 0
 var _opening_reputation := 0
@@ -143,6 +145,7 @@ func load_data(scenario_path := "res://data/port_day.json", inspection_dir := IN
                 return false
         loaded[case_id] = inspection
     inspections = loaded
+    _rice_sack_templates = inspections.get("day_1_rice", {}).get("sacks", [])
     events = _load_stories(EVENT_DIR)
     briefings = _load_stories(BRIEFING_DIR)
     departures = _load_stories(DEPARTURE_DIR)
@@ -174,6 +177,8 @@ func _load_index(directory: String) -> Dictionary:
 
 func reset() -> void:
     scenario = _schedule[day_number - 1]
+    if _watch_active() and not _rice_sack_templates.is_empty():
+        _shuffle_rice_sacks()
     minute_of_day = int(scenario["start_minute"])
     waiting = _opening_anchorage.duplicate(true)
     berths.clear()
@@ -209,6 +214,18 @@ func reset() -> void:
     for ship in waiting:
         _log("Still at anchor: %s." % ship["name"])
     _arrivals()
+
+
+func _shuffle_rice_sacks() -> void:
+    var sacks := _rice_sack_templates.duplicate(true)
+    for index in range(sacks.size() - 1, 0, -1):
+        var other := rice_layout_rng.randi_range(0, index)
+        var sack: Dictionary = sacks[index]
+        sacks[index] = sacks[other]
+        sacks[other] = sack
+    for index in sacks.size():
+        sacks[index]["label"] = _rice_sack_templates[index]["label"]
+    inspections["day_1_rice"]["sacks"] = sacks
 
 
 func berth(ship_id: String, inspect: bool, berth_slot := -1) -> void:
